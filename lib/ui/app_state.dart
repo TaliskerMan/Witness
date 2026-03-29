@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../core/storage/vault_manager.dart';
 import '../core/crypto/crypto_service.dart';
 import '../core/crypto/totp_service.dart';
@@ -13,11 +14,10 @@ class AppState extends ChangeNotifier {
 
   late VaultManager vaultManager;
   final TotpService totpService = TotpService();
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  
   String? vaultPath;
   List<int>? decryptedPayload;
-
-  // Ideally, this should be stored securely using flutter_secure_storage
-  // For the immediate flow scaffolding, we generate one in setup.
   String? currentTotpSecret;
 
   AppState() {
@@ -33,6 +33,9 @@ class AppState extends ChangeNotifier {
     }
     vaultPath = '${holfDir.path}/nordheim.vault';
 
+    // Retrieve the persisted TOTP secret
+    currentTotpSecret = await _secureStorage.read(key: 'totp_secret');
+
     final file = File(vaultPath!);
     if (await file.exists()) {
       _status = VaultStatus.locked;
@@ -46,8 +49,12 @@ class AppState extends ChangeNotifier {
     _status = VaultStatus.loading;
     notifyListeners();
     try {
+      // Persist the setup TOTP secret permanently to local OS keychain
+      if (currentTotpSecret != null) {
+        await _secureStorage.write(key: 'totp_secret', value: currentTotpSecret);
+      }
+
       await vaultManager.createVault(vaultPath!, masterPassword);
-      // Let's pretend the user confirmed their setup TOTP
       _status = VaultStatus.locked;
     } catch (e) {
       _status = VaultStatus.uninitialized;

@@ -16,10 +16,8 @@ class _UnlockScreenState extends State<UnlockScreen> {
   void _onUnlock() async {
     final state = context.read<AppState>();
     
-    // Fallback: If currentTotpSecret was not persisted, we can't fully validate TOTP realistically in this skeleton without secure storage.
-    // For scaffolding, we check the in-memory or throw an error.
     if (state.currentTotpSecret == null) {
-      _showError("TOTP Secret lost. Secure storage implementation missing in scaffold.");
+      _showError("Failed to retrieve TOTP secret from the local OS Keychain.");
       return;
     }
 
