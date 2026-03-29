@@ -1,0 +1,9 @@
+Package: holf
+Version: 1.0.0-1
+Architecture: amd64
+Maintainer: Chuck Talk <chuck@nordheim.online>
+Priority: optional
+Installed-Size: 51308
+Description: Nordheim Secure Vault
+ Holf (formerly Skjaldborg) is a secure, offline-first vault application 
+ using zero-knowledge encryption, Argon2id, and standard TOTP for 2FA.

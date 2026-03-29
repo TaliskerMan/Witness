@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Holf
+Comment=Nordheim Secure Vault
+Exec=/usr/bin/holf
+Icon=holf
+Terminal=false
+Type=Application
+Categories=Security;
+StartupWMClass=com.nordheim.holf
