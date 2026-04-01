@@ -6,7 +6,15 @@ import 'ui/screens/setup_screen.dart';
 import 'ui/screens/unlock_screen.dart';
 import 'ui/screens/dashboard_screen.dart';
 
-void main() {
+import 'core/logging/logging_service.dart'; // Rule 017: Added so Logging Service can be initialized on startup
+
+void main() async {
+  // Rule 017: Explicitly ensuring bindings are initialized so we can run async file I/O operations before runApp
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // Rule 017: Initializing centralized logging capability (Rule 014) locally
+  await LoggingService().init();
+
   runApp(
     ChangeNotifierProvider(
       create: (context) => AppState(),

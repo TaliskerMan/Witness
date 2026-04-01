@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_selector/file_selector.dart';
 import '../app_state.dart';
+import 'about_screen.dart'; // Rule 017: imported to allow pushing AboutScreen from AppBar
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -120,6 +121,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? IconButton(icon: const Icon(Icons.arrow_upward), onPressed: _navigateUp) 
           : const Icon(Icons.shield),
         actions: [
+          // Rule 017: Added navigation to the About screen (Rule 016) via an info icon
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'About',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const AboutScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.lock_outline),
             tooltip: 'Lock Vault',

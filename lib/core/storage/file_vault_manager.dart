@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cryptography/cryptography.dart';
 import '../crypto/crypto_service.dart';
+import '../logging/logging_service.dart'; // Rule 017: Implementing centralized logging (Rule_014)
 
 class FileVaultManager {
   final CryptoService _cryptoService;
@@ -179,20 +180,39 @@ class FileVaultManager {
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
 
+    // Rule 017: Swapping tiny DB writes for transactional 2MB chunk buffering. Prevents DB/RAM blowout.
+    // Rule 014: Logging ingest times dynamically
+    final watch = Stopwatch()..start();
     final stream = file.openRead();
+    final builder = BytesBuilder();
     int chunkIndex = 0;
+    const maxChunkSize = 2 * 1024 * 1024; // 2MB
+
+    await _db!.transaction((txn) async {
+      Future<void> flushBuilder() async {
+        if (builder.isEmpty) return;
+        final encryptedChunk = await _cryptoService.encryptData(builder.takeBytes(), _masterKey!);
+        await txn.insert('file_chunks', {
+          'file_id': fileId,
+          'chunk_index': chunkIndex,
+          'nonce': Uint8List.fromList(encryptedChunk['nonce']),
+          'mac': Uint8List.fromList(encryptedChunk['mac']),
+          'data': Uint8List.fromList(encryptedChunk['cipherText']),
+        });
+        chunkIndex++;
+      }
+
+      await for (final chunk in stream) {
+        builder.add(chunk);
+        if (builder.length >= maxChunkSize) {
+          await flushBuilder();
+        }
+      }
+      // Rule 017: Flush remainder of builder once stream exhausts
+      await flushBuilder(); 
+    });
     
-    await for (final chunk in stream) {
-      final encryptedChunk = await _cryptoService.encryptData(chunk, _masterKey!);
-      await _db!.insert('file_chunks', {
-        'file_id': fileId,
-        'chunk_index': chunkIndex,
-        'nonce': Uint8List.fromList(encryptedChunk['nonce']),
-        'mac': Uint8List.fromList(encryptedChunk['mac']),
-        'data': Uint8List.fromList(encryptedChunk['cipherText']),
-      });
-      chunkIndex++;
-    }
+    LoggingService().info("Vault AddFile: '$fileName' ($size bytes) ingested securely in ${watch.elapsedMilliseconds}ms");
   }
 
   Future<void> extractFile(int fileId, String outputDir) async {
@@ -210,18 +230,33 @@ class FileVaultManager {
     final outFile = File('$outputDir/$plainName');
     final sink = outFile.openWrite();
 
-    final chunks = await _db!.query('file_chunks', where: 'file_id = ?', orderBy: 'chunk_index ASC', whereArgs: [fileId]);
-    for (final chunk in chunks) {
-      final plainChunk = await _cryptoService.decryptData(
-        chunk['data'] as Uint8List,
-        chunk['nonce'] as Uint8List,
-        chunk['mac'] as Uint8List,
-        _masterKey!
-      );
-      sink.add(plainChunk);
+    // Rule 017: Enforcing SQLite limit/offset pagination to stream chunks dynamically
+    // Rule 014: Timing extraction process
+    final watch = Stopwatch()..start();
+    
+    int offset = 0;
+    const limit = 5; // Loading batches of 5x 2MB (10MB) aggressively limits memory spikes
+
+    while (true) {
+      final chunks = await _db!.query('file_chunks', where: 'file_id = ?', orderBy: 'chunk_index ASC', limit: limit, offset: offset, whereArgs: [fileId]);
+      if (chunks.isEmpty) break;
+
+      for (final chunk in chunks) {
+        final plainChunk = await _cryptoService.decryptData(
+          chunk['data'] as Uint8List,
+          chunk['nonce'] as Uint8List,
+          chunk['mac'] as Uint8List,
+          _masterKey!
+        );
+        sink.add(plainChunk);
+      }
+      
+      offset += limit;
+      // Rule 017: Force pipeline flush to garbage collector safely maintaining flat memory graph
+      await sink.flush();
     }
     
-    await sink.flush();
     await sink.close();
+    LoggingService().info("Vault ExtractFile: '$plainName' reconstructed to '$outputDir' in ${watch.elapsedMilliseconds}ms");
   }
 }
