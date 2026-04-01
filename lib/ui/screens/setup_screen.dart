@@ -11,6 +11,7 @@ class SetupScreen extends StatefulWidget {
 }
 
 class _SetupScreenState extends State<SetupScreen> {
+  bool _creating = false;
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   final _totpController = TextEditingController();
@@ -18,42 +19,62 @@ class _SetupScreenState extends State<SetupScreen> {
   String? _totpSecret;
   String? _provisioningUri;
 
-  @override
-  void initState() {
-    super.initState();
-    // Generate TOTP secret on init
+  void _startCreation() {
     final state = context.read<AppState>();
     _totpSecret = state.totpService.generateSecret();
     state.currentTotpSecret = _totpSecret;
-
-    _provisioningUri = state.totpService.getProvisioningUri('VaultUser', _totpSecret!);
+    _provisioningUri = state.totpService.getProvisioningUri('ExternalVault', _totpSecret!);
+    setState(() => _creating = true);
   }
 
   void _onCompleteSetup() async {
-    if (_passwordController.text.isEmpty) {
-      _showError("Password cannot be empty.");
+    if (_passwordController.text.isEmpty || _passwordController.text != _confirmController.text) {
+      _showError("Passwords invalid.");
       return;
     }
-    if (_passwordController.text != _confirmController.text) {
-      _showError("Passwords do not match.");
-      return;
-    }
-    if (_totpController.text.isEmpty) {
-      _showError("Please enter the 6-digit TOTP code to verify.");
-      return;
-    }
-
+    
     final state = context.read<AppState>();
-    final isValid = state.totpService.validateCode(_totpSecret!, _totpController.text);
-    if (!isValid) {
-      _showError("Invalid TOTP code. Please try again.");
+    if (!state.totpService.validateCode(_totpSecret!, _totpController.text)) {
+      _showError("Invalid TOTP.");
       return;
     }
 
     try {
-      await state.createVault(_passwordController.text);
+      await state.pickAndCreateVault(_passwordController.text);
+      
+      // Show Recovery Key Dialog
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text("Emergency Recovery Key"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text("Save this securely. It circumvents TOTP & Master Password:"),
+              const SizedBox(height: 16),
+              SelectableText(
+                state.recoveryKey ?? '',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.redAccent),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                // State automatically routes to locked/unlocked based on status
+              },
+              child: const Text("I have saved this safely"),
+            ),
+          ],
+        ),
+      );
+
     } catch (e) {
       _showError(e.toString());
+      setState(() => _creating = false);
     }
   }
 
@@ -63,66 +84,69 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Setup Vault')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          children: [
-            Image.asset('data/Holf.png', width: 80, height: 80),
-            const SizedBox(height: 24),
-            const Text(
-              '1. Master Password',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Master Password', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _confirmController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Confirm Password', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 32),
-            const Text(
-              '2. Scan 2FA QR Code',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(16.0),
-              child: QrImageView(
-                data: _provisioningUri ?? '',
-                version: QrVersions.auto,
-                size: 200.0,
+    if (_creating) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Setup New File Vault')),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            children: [
+              Image.asset('data/Holf.png', width: 80, height: 80),
+              TextField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Master Password', border: OutlineInputBorder()),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text('Secret Code: $_totpSecret', style: const TextStyle(color: Colors.grey)),
-            const SizedBox(height: 32),
-            const Text(
-              '3. Verify TOTP',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _totpController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: '6-Digit Code', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
+              const SizedBox(height: 12),
+              TextField(
+                controller: _confirmController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Confirm Password', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(16.0),
+                child: QrImageView(data: _provisioningUri ?? '', version: QrVersions.auto, size: 200.0),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _totpController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Verify 6-Digit TOTP', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
                 onPressed: _onCompleteSetup,
-                child: const Text('Complete Setup'),
+                child: const Text('Generate Vault & Select Save Location'),
               ),
+            ],
+          ),
+        ),
+      );
+    } // EOF _creating
+
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset('data/Holf.png', width: 128, height: 128),
+            const SizedBox(height: 32),
+            const Text('Holf File Storage Manager', style: TextStyle(fontSize: 24)),
+            const SizedBox(height: 48),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Create New Storage Vault'),
+              onPressed: _startCreation,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.folder_open),
+              label: const Text('Open Existing .vault File'),
+              onPressed: () {
+                context.read<AppState>().pickAndOpenVault();
+              },
             ),
           ],
         ),

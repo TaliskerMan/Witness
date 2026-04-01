@@ -1,43 +1,37 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import '../core/storage/vault_manager.dart';
+import 'package:file_selector/file_selector.dart';
+
+import '../core/storage/file_vault_manager.dart';
 import '../core/crypto/crypto_service.dart';
 import '../core/crypto/totp_service.dart';
 
 enum VaultStatus { loading, uninitialized, locked, unlocked }
 
 class AppState extends ChangeNotifier {
-  VaultStatus _status = VaultStatus.loading;
+  VaultStatus _status = VaultStatus.uninitialized;
   VaultStatus get status => _status;
 
-  late VaultManager vaultManager;
+  late FileVaultManager vaultManager;
   final TotpService totpService = TotpService();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   
   String? vaultPath;
-  List<int>? decryptedPayload;
   String? currentTotpSecret;
+  String? recoveryKey;
 
   AppState() {
-    vaultManager = VaultManager(CryptoService());
-    _init();
+    vaultManager = FileVaultManager(CryptoService());
+    _loadLastVault();
   }
 
-  Future<void> _init() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final holfDir = Directory('${dir.path}/Holf');
-    if (!await holfDir.exists()) {
-      await holfDir.create(recursive: true);
-    }
-    vaultPath = '${holfDir.path}/nordheim.vault';
-
-    // Retrieve the persisted TOTP secret
+  Future<void> _loadLastVault() async {
+    _status = VaultStatus.loading;
+    notifyListeners();
+    vaultPath = await _secureStorage.read(key: 'last_vault_path');
     currentTotpSecret = await _secureStorage.read(key: 'totp_secret');
 
-    final file = File(vaultPath!);
-    if (await file.exists()) {
+    if (vaultPath != null && vaultPath!.isNotEmpty) {
       _status = VaultStatus.locked;
     } else {
       _status = VaultStatus.uninitialized;
@@ -45,36 +39,62 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createVault(String masterPassword) async {
+  Future<void> pickAndOpenVault() async {
+    const XTypeGroup typeGroup = XTypeGroup(
+      label: 'Vault Files',
+      extensions: <String>['vault'],
+    );
+    final XFile? file = await openFile(acceptedTypeGroups: <XTypeGroup>[typeGroup]);
+    
+    if (file != null) {
+      vaultPath = file.path;
+      await _secureStorage.write(key: 'last_vault_path', value: vaultPath);
+      _status = VaultStatus.locked;
+      notifyListeners();
+    }
+  }
+
+  Future<void> pickAndCreateVault(String masterPassword) async {
+    final savePath = await getSaveLocation(suggestedName: 'my_storage.vault');
+    if (savePath == null) return;
+    
+    vaultPath = savePath.path;
     _status = VaultStatus.loading;
     notifyListeners();
+    
     try {
-      // Persist the setup TOTP secret permanently to local OS keychain
+      final crypto = CryptoService();
+      final rSaltStr = crypto.generateSalt().sublist(0, 4).join('');
+      recoveryKey = "REC-${DateTime.now().millisecondsSinceEpoch.toRadixString(16).toUpperCase()}-$rSaltStr";
+      
+      await FileVaultManager.createVault(vaultPath!, masterPassword, recoveryKey!, crypto);
+      
       if (currentTotpSecret != null) {
         await _secureStorage.write(key: 'totp_secret', value: currentTotpSecret);
       }
-
-      await vaultManager.createVault(vaultPath!, masterPassword);
+      await _secureStorage.write(key: 'last_vault_path', value: vaultPath);
+      
       _status = VaultStatus.locked;
+      notifyListeners();
     } catch (e) {
       _status = VaultStatus.uninitialized;
-      rethrow;
+      notifyListeners();
+      rethrow;    
     }
-    notifyListeners();
   }
 
-  Future<bool> unlockVault(String masterPassword, String totpCode, String secret) async {
-    if (!totpService.validateCode(secret, totpCode)) {
-      return false; // TOTP invalid
-    }
-
+  Future<bool> unlockVault(String secret, {bool isRecovery = false}) async {
     _status = VaultStatus.loading;
     notifyListeners();
     try {
-      decryptedPayload = await vaultManager.unlockVault(vaultPath!, masterPassword);
-      _status = VaultStatus.unlocked;
+      final success = await vaultManager.unlockVault(vaultPath!, secret, isRecovery: isRecovery);
+      if (success) {
+        _status = VaultStatus.unlocked;
+      } else {
+        _status = VaultStatus.locked;
+      }
       notifyListeners();
-      return true;
+      return success;
     } catch (e) {
       _status = VaultStatus.locked;
       notifyListeners();
@@ -83,8 +103,16 @@ class AppState extends ChangeNotifier {
   }
 
   void lockVault() {
-    decryptedPayload = null;
+    vaultManager.lockVault();
     _status = VaultStatus.locked;
+    notifyListeners();
+  }
+
+  Future<void> closeVault() async {
+    lockVault();
+    vaultPath = null;
+    await _secureStorage.delete(key: 'last_vault_path');
+    _status = VaultStatus.uninitialized;
     notifyListeners();
   }
 }

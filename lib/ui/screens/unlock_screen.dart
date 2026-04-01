@@ -12,23 +12,26 @@ class UnlockScreen extends StatefulWidget {
 class _UnlockScreenState extends State<UnlockScreen> {
   final _passwordController = TextEditingController();
   final _totpController = TextEditingController();
+  bool _useRecoveryKey = false;
 
   void _onUnlock() async {
     final state = context.read<AppState>();
     
-    if (state.currentTotpSecret == null) {
-      _showError("Failed to retrieve TOTP secret from the local OS Keychain.");
-      return;
-    }
-
-    final success = await state.unlockVault(
-      _passwordController.text,
-      _totpController.text,
-      state.currentTotpSecret!,
-    );
-
-    if (!success) {
-      _showError("Unlock failed. Check password and TOTP code.");
+    if (!_useRecoveryKey) {
+      if (state.currentTotpSecret == null) {
+        _showError("Failed to retrieve TOTP secret from OS Keychain. Use Recovery Key.");
+        return;
+      }
+      if (!state.totpService.validateCode(state.currentTotpSecret!, _totpController.text)) {
+        _showError("Invalid TOTP Code.");
+        return;
+      }
+      
+      final success = await state.unlockVault(_passwordController.text);
+      if (!success) _showError("Unlock failed. Check Master Password.");
+    } else {
+      final success = await state.unlockVault(_passwordController.text, isRecovery: true);
+      if (!success) _showError("Unlock failed. Check Recovery Key.");
     }
   }
 
@@ -51,18 +54,39 @@ class _UnlockScreenState extends State<UnlockScreen> {
                 const SizedBox(height: 32),
                 const Text('Vault Locked', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 32),
+                
                 TextField(
                   controller: _passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Master Password', border: OutlineInputBorder()),
+                  obscureText: !_useRecoveryKey,
+                  decoration: InputDecoration(
+                    labelText: _useRecoveryKey ? 'Emergency Recovery Key' : 'Master Password', 
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _totpController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '6-Digit TOTP', border: OutlineInputBorder()),
-                  onSubmitted: (_) => _onUnlock(),
+                
+                if (!_useRecoveryKey) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _totpController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '6-Digit TOTP', border: OutlineInputBorder()),
+                    onSubmitted: (_) => _onUnlock(),
+                  ),
+                ],
+                
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _useRecoveryKey,
+                      onChanged: (val) {
+                        setState(() => _useRecoveryKey = val ?? false);
+                      },
+                    ),
+                    const Text('Use Recovery Key'),
+                  ],
                 ),
+                
                 const SizedBox(height: 32),
                 SizedBox(
                   width: double.infinity,
@@ -71,6 +95,13 @@ class _UnlockScreenState extends State<UnlockScreen> {
                     onPressed: _onUnlock,
                     child: const Text('Unlock'),
                   ),
+                ),
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: () {
+                    context.read<AppState>().closeVault();
+                  },
+                  child: const Text('Close Vault & Return'),
                 ),
               ],
             ),

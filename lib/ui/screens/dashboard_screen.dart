@@ -1,15 +1,124 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:file_selector/file_selector.dart';
 import '../app_state.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  int _currentParentId = 0;
+  List<int> _breadcrumbs = [0];
+  List<Map<String, dynamic>> _nodes = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _isLoading = true);
+    final state = context.read<AppState>();
+    try {
+      final nodes = await state.vaultManager.listNodes(_currentParentId);
+      setState(() {
+        _nodes = nodes;
+        _isLoading = false;
+      });
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error reading vault: $e")));
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _addFile() async {
+    final state = context.read<AppState>();
+    const XTypeGroup typeGroup = XTypeGroup(label: 'All Files');
+    final XFile? file = await openFile(acceptedTypeGroups: <XTypeGroup>[typeGroup]);
+    
+    if (file != null) {
+      setState(() => _isLoading = true);
+      try {
+        await state.vaultManager.addFile(file.path, _currentParentId);
+        await _refresh();
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Failed to encrypt file: $e")));
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _createFolder() async {
+    String folderName = "";
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("New Secure Folder"),
+        content: TextField(
+          autofocus: true,
+          decoration: const InputDecoration(hintText: "Folder Name"),
+          onChanged: (val) => folderName = val,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("Cancel")),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+            }, 
+            child: const Text("Create")
+          ),
+        ],
+      )
+    );
+
+    if (folderName.isNotEmpty) {
+      setState(() => _isLoading = true);
+      final state = context.read<AppState>();
+      try {
+        await state.vaultManager.createFolder(folderName, _currentParentId);
+        await _refresh();
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Failed to create folder: $e")));
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _extractFile(Map<String, dynamic> node) async {
+    final state = context.read<AppState>();
+    final saveLocation = await getSaveLocation(suggestedName: node['name']);
+    if (saveLocation != null) {
+      try {
+        await state.vaultManager.extractFile(node['id'], saveLocation.path.replaceAll("/${node['name']}", ""));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("File securely extracted!")));
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Extraction failed: $e")));
+      }
+    }
+  }
+
+  void _navigateUp() {
+    if (_breadcrumbs.length > 1) {
+      _breadcrumbs.removeLast();
+      _currentParentId = _breadcrumbs.last;
+      _refresh();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Holf - Unlocked'),
+        title: const Text('Holf - Storage Vault'),
+        leading: _breadcrumbs.length > 1 
+          ? IconButton(icon: const Icon(Icons.arrow_upward), onPressed: _navigateUp) 
+          : const Icon(Icons.shield),
         actions: [
           IconButton(
             icon: const Icon(Icons.lock_outline),
@@ -20,89 +129,60 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator()) 
+        : _nodes.isEmpty 
+          ? const Center(child: Text("Folder is empty. Securely inject files below.", style: TextStyle(color: Colors.grey)))
+          : ListView.builder(
+              itemCount: _nodes.length,
+              itemBuilder: (ctx, idx) {
+                final node = _nodes[idx];
+                final isFolder = node['is_folder'] as bool;
+                final sizeMB = (node['size'] / (1024 * 1024)).toStringAsFixed(2);
+                
+                return ListTile(
+                  leading: Icon(isFolder ? Icons.folder : Icons.insert_drive_file, color: isFolder ? Colors.amber : Colors.blueGrey),
+                  title: Text(node['name']),
+                  subtitle: isFolder ? null : Text('$sizeMB MB'),
+                  trailing: isFolder 
+                    ? const Icon(Icons.chevron_right) 
+                    : PopupMenuButton<String>(
+                        onSelected: (val) {
+                          if (val == 'extract') _extractFile(node);
+                        },
+                        itemBuilder: (ctx) => [
+                          const PopupMenuItem(value: 'extract', child: Text("Extract to Disk")),
+                        ],
+                      ),
+                  onTap: () {
+                    if (isFolder) {
+                      _breadcrumbs.add(node['id']);
+                      _currentParentId = node['id'];
+                      _refresh();
+                    }
+                  },
+                );
+              },
+            ),
+      floatingActionButton: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Sidebar
-          Container(
-            width: 250,
-            color: Theme.of(context).colorScheme.surface,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              children: [
-                _SidebarItem(icon: Icons.vpn_key, title: 'Passwords', isActive: true),
-                _SidebarItem(icon: Icons.note, title: 'Secure Notes', isActive: false),
-                _SidebarItem(icon: Icons.credit_card, title: 'Credit Cards', isActive: false),
-                const Divider(color: Colors.white24, height: 32),
-                _SidebarItem(icon: Icons.settings, title: 'Settings', isActive: false),
-              ],
-            ),
+          FloatingActionButton(
+            heroTag: "btn1",
+            onPressed: _createFolder,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            child: const Icon(Icons.create_new_folder),
           ),
-          // Main Content
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(24.0),
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('All Items', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 24),
-                  Card(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: const ListTile(
-                      leading: Icon(Icons.computer),
-                      title: Text('Development Server SSH Key'),
-                      subtitle: Text('chuck@10.0.0.42'),
-                    ),
-                  ),
-                  Card(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: const ListTile(
-                      leading: Icon(Icons.web),
-                      title: Text('Github Account'),
-                      subtitle: Text('chuck@nordheim.online'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: 16),
+          FloatingActionButton.extended(
+            heroTag: "btn2",
+            onPressed: _addFile,
+            backgroundColor: Theme.of(context).colorScheme.primary,
+            icon: const Icon(Icons.add, color: Colors.white),
+            label: const Text("Add Secure File", style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {},
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
-    );
-  }
-}
-
-class _SidebarItem extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final bool isActive;
-
-  const _SidebarItem({
-    required this.icon,
-    required this.title,
-    this.isActive = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon, color: isActive ? Theme.of(context).colorScheme.primary : Colors.grey),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: isActive ? Colors.white : Colors.grey,
-          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-        ),
-      ),
-      selected: isActive,
-      onTap: () {},
     );
   }
 }
