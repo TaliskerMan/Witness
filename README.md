@@ -16,7 +16,8 @@ Holf utilizes best-in-class cryptographic primitives to ensure that your vault r
 
 ## 📦 Features
 
-- **Custom `.vault` Format**: Holf stores data in a completely native, secure binary format (`nordheim.vault`) ensuring absolute transparency and cross-platform portability.
+- **Custom `.vault` Format**: Holf stores data in a completely native, secure binary format (`nordheim.vault`) ensuring absolute transparency and cross-platform portability. 
+  > **Note:** Do not remove or alter the `.vault` extension when naming your storage file. The cryptographic parser and Vault file selector explicitly require this extension to establish a secure lock constraint.
 - **Provider-Based State Routing**: Dynamically scales between Vault Setup, Unlocking, and Dashboard interfaces.
 - **Linux & macOS Native**: Utilizing Flutter Desktop architecture for fast native execution alongside robust build/signing scripts utilizing ShadowAgent’s verified release protocols.
 - **Material 3 Dark Theme**: A clean, distraction-free environment styled with Nordic slate colors (`#2C3E50`) and high contrast.

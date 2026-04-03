@@ -16,6 +16,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<int> _breadcrumbs = [0];
   List<Map<String, dynamic>> _nodes = [];
   bool _isLoading = true;
+  int _usedBytes = 0;
+  int? _maxBytes;
+
+  String _formatBytes(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) return '${(bytes / (1024.0 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    return '${(bytes / (1024.0 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   @override
   void initState() {
@@ -28,8 +35,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final state = context.read<AppState>();
     try {
       final nodes = await state.vaultManager.listNodes(_currentParentId);
+      final used = await state.vaultManager.usedBytes();
+      final max = await state.vaultManager.maxBytes();
       setState(() {
         _nodes = nodes;
+        _usedBytes = used;
+        _maxBytes = max;
         _isLoading = false;
       });
     } catch (e) {
@@ -119,7 +130,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: const Text('Holf - Storage Vault'),
         leading: _breadcrumbs.length > 1 
           ? IconButton(icon: const Icon(Icons.arrow_upward), onPressed: _navigateUp) 
-          : const Icon(Icons.shield),
+          : Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Image.asset('data/Holf.png'),
+            ),
         actions: [
           // Rule 017: Added navigation to the About screen (Rule 016) via an info icon
           IconButton(
@@ -140,41 +154,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
-      body: _isLoading 
-        ? const Center(child: CircularProgressIndicator()) 
-        : _nodes.isEmpty 
-          ? const Center(child: Text("Folder is empty. Securely inject files below.", style: TextStyle(color: Colors.grey)))
-          : ListView.builder(
-              itemCount: _nodes.length,
-              itemBuilder: (ctx, idx) {
-                final node = _nodes[idx];
-                final isFolder = node['is_folder'] as bool;
-                final sizeMB = (node['size'] / (1024 * 1024)).toStringAsFixed(2);
-                
-                return ListTile(
-                  leading: Icon(isFolder ? Icons.folder : Icons.insert_drive_file, color: isFolder ? Colors.amber : Colors.blueGrey),
-                  title: Text(node['name']),
-                  subtitle: isFolder ? null : Text('$sizeMB MB'),
-                  trailing: isFolder 
-                    ? const Icon(Icons.chevron_right) 
-                    : PopupMenuButton<String>(
-                        onSelected: (val) {
-                          if (val == 'extract') _extractFile(node);
-                        },
-                        itemBuilder: (ctx) => [
-                          const PopupMenuItem(value: 'extract', child: Text("Extract to Disk")),
-                        ],
+      body: Column(
+        children: [
+          // ── Capacity Banner ──────────────────────────────────────────
+          if (_maxBytes != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Used: ${_formatBytes(_usedBytes)}', style: const TextStyle(fontSize: 12)),
+                      Text('Limit: ${_formatBytes(_maxBytes!)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: (_maxBytes! > 0) ? (_usedBytes / _maxBytes!).clamp(0.0, 1.0) : 0.0,
+                      minHeight: 6,
+                      backgroundColor: Colors.grey.shade300,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        (_usedBytes / _maxBytes!) > 0.9 ? Colors.redAccent : Theme.of(context).colorScheme.primary,
                       ),
-                  onTap: () {
-                    if (isFolder) {
-                      _breadcrumbs.add(node['id']);
-                      _currentParentId = node['id'];
-                      _refresh();
-                    }
-                  },
-                );
-              },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
             ),
+          Expanded(
+            child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _nodes.isEmpty
+                ? const Center(child: Text("Folder is empty. Securely inject files below.", style: TextStyle(color: Colors.grey)))
+                : ListView.builder(
+                    itemCount: _nodes.length,
+                    itemBuilder: (ctx, idx) {
+                      final node = _nodes[idx];
+                      final isFolder = node['is_folder'] as bool;
+                      final sizeMB = (node['size'] / (1024 * 1024)).toStringAsFixed(2);
+                      
+                      return ListTile(
+                        leading: Icon(isFolder ? Icons.folder : Icons.insert_drive_file, color: isFolder ? Colors.amber : Colors.blueGrey),
+                        title: Text(node['name']),
+                        subtitle: isFolder ? null : Text('$sizeMB MB'),
+                        trailing: isFolder 
+                          ? const Icon(Icons.chevron_right) 
+                          : PopupMenuButton<String>(
+                              onSelected: (val) {
+                                if (val == 'extract') _extractFile(node);
+                              },
+                              itemBuilder: (ctx) => [
+                                const PopupMenuItem(value: 'extract', child: Text("Extract to Disk")),
+                              ],
+                            ),
+                        onTap: () {
+                          if (isFolder) {
+                            _breadcrumbs.add(node['id']);
+                            _currentParentId = node['id'];
+                            _refresh();
+                          }
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [

@@ -31,6 +31,10 @@ DMG_FILE="${ARTIFACTS}/${PKG_NAME}_${FULL_VERSION}_macos.dmg"
 rm -f "${DMG_FILE}"
 
 if command -v hdiutil > /dev/null 2>&1; then
+    # Create the standard macOS Applications folder shortcut 
+    # to allow the user to drag the app to install it
+    ln -sf /Applications "${STAGING_DIR}/Applications"
+
     hdiutil create -volname "Holf" -srcfolder "${STAGING_DIR}" -ov -format UDZO "${DMG_FILE}"
 else
     echo "    WARNING: hdiutil not found - skipping DMG creation (are you on Linux?)"

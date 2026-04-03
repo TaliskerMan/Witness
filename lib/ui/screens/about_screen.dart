@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 // Rule 017: Created About Screen to satisfy Rule_016 displaying version, copyright, email, and license.
 class AboutScreen extends StatelessWidget {
@@ -18,7 +19,15 @@ class AboutScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Application Name & Logo
-              Image.asset('data/Holf.png', width: 100, height: 100),
+              GestureDetector(
+                onTap: () async {
+                  final url = Uri.parse('https://nordheim.online');
+                  if (await canLaunchUrl(url)) {
+                    await launchUrl(url);
+                  }
+                },
+                child: MouseRegion(cursor: SystemMouseCursors.click, child: Image.asset('data/Holf.png', width: 100, height: 100)),
+              ),
               const SizedBox(height: 16),
               const Text(
                 'Holf',

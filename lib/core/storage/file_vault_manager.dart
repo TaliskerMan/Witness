@@ -1,22 +1,32 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cryptography/cryptography.dart';
 import '../crypto/crypto_service.dart';
 import '../logging/logging_service.dart'; // Rule 017: Implementing centralized logging (Rule_014)
 
+/// Thrown when an ingest operation would exceed the vault's configured size limit.
+class VaultCapacityException implements Exception {
+  final String message;
+  const VaultCapacityException(this.message);
+  @override
+  String toString() => 'VaultCapacityException: $message';
+}
+
 class FileVaultManager {
   final CryptoService _cryptoService;
   Database? _db;
-  SecretKey? _masterKey;
+  SecretKey? _masterKey; // This now holds the actual DEK.
 
   FileVaultManager(this._cryptoService);
 
   bool get isOpen => _db != null && _masterKey != null;
 
   static Future<void> createVault(
-      String filePath, String masterPassword, String recoveryKey, CryptoService crypto) async {
+      String filePath, String masterPassword, String recoveryKey, CryptoService crypto,
+      {int maxBytes = 100 * 1024 * 1024}) async {
     sqfliteFfiInit();
     final dbFactory = databaseFactoryFfi;
     
@@ -29,7 +39,15 @@ class FileVaultManager {
       throw Exception("Vault already exists: $filePath");
     }
 
-    final db = await dbFactory.openDatabase(filePath);
+    final db = await dbFactory.openDatabase(
+      filePath,
+      options: OpenDatabaseOptions(
+        onConfigure: (db) async {
+          await db.execute('PRAGMA temp_store = MEMORY');
+          await db.execute('PRAGMA journal_mode = MEMORY');
+        }
+      ),
+    );
 
     await db.execute('''
       CREATE TABLE vault_info (key TEXT PRIMARY KEY, value TEXT)
@@ -38,10 +56,8 @@ class FileVaultManager {
       CREATE TABLE nodes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         parent_id INTEGER,
-        name TEXT,
         is_folder INTEGER,
-        size INTEGER,
-        created_at INTEGER
+        payload TEXT
       )
     ''');
     await db.execute('''
@@ -55,34 +71,49 @@ class FileVaultManager {
       )
     ''');
 
-    // Initialize master password verifier
-    final salt = crypto.generateSalt();
-    final secretKey = await crypto.deriveKey(masterPassword, salt);
-    final encryptedMagic = await crypto.encryptData("NRDVLT".codeUnits, secretKey);
+    // Generate DEK
+    final dek = await crypto.generateDataEncryptionKey();
+    final dekBytes = await dek.extractBytes();
 
-    // Initialize recovery key verifier
+    // Master KEK Wrap
+    final salt = crypto.generateSalt();
+    final masterKek = await crypto.deriveKey(masterPassword, salt);
+    final dekWrappedMaster = await crypto.encryptData(dekBytes, masterKek);
+
+    // Recovery KEK Wrap
     final recSalt = crypto.generateSalt();
-    final recKey = await crypto.deriveKey(recoveryKey, recSalt);
-    final encryptedRecMagic = await crypto.encryptData("NRDVLT".codeUnits, recKey);
+    final recKek = await crypto.deriveKey(recoveryKey, recSalt);
+    final dekWrappedRec = await crypto.encryptData(dekBytes, recKek);
 
     Future<void> saveMeta(String k, String v) => db.insert('vault_info', {'key': k, 'value': v});
 
     await saveMeta('salt', base64Encode(salt));
-    await saveMeta('magic_nonce', base64Encode(encryptedMagic['nonce']));
-    await saveMeta('magic_mac', base64Encode(encryptedMagic['mac']));
-    await saveMeta('magic_cipher', base64Encode(encryptedMagic['cipherText']));
+    await saveMeta('dek_nonce', base64Encode(dekWrappedMaster['nonce']));
+    await saveMeta('dek_mac', base64Encode(dekWrappedMaster['mac']));
+    await saveMeta('dek_cipher', base64Encode(dekWrappedMaster['cipherText']));
 
     await saveMeta('rec_salt', base64Encode(recSalt));
-    await saveMeta('rec_nonce', base64Encode(encryptedRecMagic['nonce']));
-    await saveMeta('rec_mac', base64Encode(encryptedRecMagic['mac']));
-    await saveMeta('rec_cipher', base64Encode(encryptedRecMagic['cipherText']));
+    await saveMeta('rec_dek_nonce', base64Encode(dekWrappedRec['nonce']));
+    await saveMeta('rec_dek_mac', base64Encode(dekWrappedRec['mac']));
+    await saveMeta('rec_dek_cipher', base64Encode(dekWrappedRec['cipherText']));
+    
+    await saveMeta('max_size_bytes', maxBytes.toString());
+    await saveMeta('total_used_bytes', '0');
 
     await db.close();
   }
 
   Future<bool> unlockVault(String filePath, String secret, {bool isRecovery = false}) async {
     sqfliteFfiInit();
-    final db = await databaseFactoryFfi.openDatabase(filePath);
+    final db = await databaseFactoryFfi.openDatabase(
+      filePath,
+      options: OpenDatabaseOptions(
+        onConfigure: (db) async {
+          await db.execute('PRAGMA temp_store = MEMORY');
+          await db.execute('PRAGMA journal_mode = MEMORY');
+        }
+      ),
+    );
     
     Future<String?> getMeta(String k) async {
       final res = await db.query('vault_info', where: 'key = ?', whereArgs: [k]);
@@ -92,24 +123,17 @@ class FileVaultManager {
 
     try {
       final prefix = isRecovery ? 'rec_' : '';
-      if (await getMeta('${prefix}salt') == null) {
-        throw Exception("Invalid vault format.");
-      }
+      if (await getMeta('${prefix}salt') == null) throw Exception("Invalid vault format.");
 
       final salt = base64Decode((await getMeta('${prefix}salt'))!);
-      final nonce = base64Decode((await getMeta('${prefix}nonce'))!);
-      final mac = base64Decode((await getMeta('${prefix}mac'))!);
-      final cipherText = base64Decode((await getMeta('${prefix}cipher'))!);
+      final nonce = base64Decode((await getMeta('${prefix}dek_nonce'))!);
+      final mac = base64Decode((await getMeta('${prefix}dek_mac'))!);
+      final cipherText = base64Decode((await getMeta('${prefix}dek_cipher'))!);
 
-      final derivedKey = await _cryptoService.deriveKey(secret, salt);
-      final decrypted = await _cryptoService.decryptData(cipherText, nonce, mac, derivedKey);
+      final kek = await _cryptoService.deriveKey(secret, salt);
+      final dekBytes = await _cryptoService.decryptData(cipherText, nonce, mac, kek);
       
-      final magic = String.fromCharCodes(decrypted);
-      if (magic != "NRDVLT") {
-        throw Exception("Vault corrupted.");
-      }
-
-      _masterKey = derivedKey;
+      _masterKey = SecretKey(dekBytes);
       _db = db;
       return true;
     } catch (e) {
@@ -124,16 +148,34 @@ class FileVaultManager {
     _db = null;
   }
 
+  Future<int> usedBytes() async {
+    if (!isOpen) return 0;
+    final res = await _db!.query('vault_info', where: 'key = ?', whereArgs: ['total_used_bytes']);
+    if (res.isEmpty) return 0;
+    return int.tryParse(res.first['value'] as String? ?? '') ?? 0;
+  }
+
+  Future<int?> maxBytes() async {
+    if (!isOpen) return null;
+    final res = await _db!.query('vault_info', where: 'key = ?', whereArgs: ['max_size_bytes']);
+    if (res.isEmpty) return null;
+    return int.tryParse(res.first['value'] as String? ?? '');
+  }
+
   Future<void> createFolder(String folderName, int parentId) async {
     if (!isOpen) throw Exception("Vault locked");
-    final encryptedName = await _cryptoService.encryptData(utf8.encode(folderName), _masterKey!);
+    
+    final payloadMap = {
+      'n': folderName,
+      's': 0,
+      'c': DateTime.now().millisecondsSinceEpoch,
+    };
+    final encrypted = await _cryptoService.encryptData(utf8.encode(jsonEncode(payloadMap)), _masterKey!);
     
     await _db!.insert('nodes', {
       'parent_id': parentId,
-      'name': base64Encode(encryptedName['nonce']) + ":" + base64Encode(encryptedName['mac']) + ":" + base64Encode(encryptedName['cipherText']),
       'is_folder': 1,
-      'size': 0,
-      'created_at': DateTime.now().millisecondsSinceEpoch,
+      'payload': base64Encode(encrypted['nonce']) + ":" + base64Encode(encrypted['mac']) + ":" + base64Encode(encrypted['cipherText']),
     });
   }
 
@@ -143,20 +185,20 @@ class FileVaultManager {
     
     List<Map<String, dynamic>> result = [];
     for (final node in nodes) {
-      final parts = (node['name'] as String).split(':');
+      final parts = (node['payload'] as String).split(':');
       final nonce = base64Decode(parts[0]);
       final mac = base64Decode(parts[1]);
       final cipherText = base64Decode(parts[2]);
       
       final decBytes = await _cryptoService.decryptData(cipherText, nonce, mac, _masterKey!);
-      final plainName = utf8.decode(decBytes);
+      final map = jsonDecode(utf8.decode(decBytes)) as Map;
       
       result.add({
         'id': node['id'],
-        'name': plainName,
+        'name': map['n'],
         'is_folder': node['is_folder'] == 1,
-        'size': node['size'],
-        'created_at': node['created_at'],
+        'size': map['s'],
+        'created_at': map['c'],
       });
     }
     return result;
@@ -169,16 +211,26 @@ class FileVaultManager {
     final fileName = file.uri.pathSegments.last;
     final size = await file.length();
 
-    final encryptedName = await _cryptoService.encryptData(utf8.encode(fileName), _masterKey!);
-    final nameStr = base64Encode(encryptedName['nonce']) + ":" + base64Encode(encryptedName['mac']) + ":" + base64Encode(encryptedName['cipherText']);
+    // Enforce vault size limit
+    final limit = await maxBytes();
+    final currentUsed = await usedBytes();
+    if (limit != null) {
+      if (currentUsed + size > limit) {
+        final usedMB = (currentUsed / (1024 * 1024)).toStringAsFixed(1);
+        final fileMB = (size / (1024 * 1024)).toStringAsFixed(1);
+        final limitMB = (limit / (1024 * 1024)).toStringAsFixed(1);
+        throw VaultCapacityException(
+          'Adding "$fileName" ($fileMB MB) would exceed the vault limit of $limitMB MB. Currently used: $usedMB MB.');
+      }
+    }
 
-    final fileId = await _db!.insert('nodes', {
-      'parent_id': parentId,
-      'name': nameStr,
-      'is_folder': 0,
-      'size': size,
-      'created_at': DateTime.now().millisecondsSinceEpoch,
-    });
+    final payloadMap = {
+      'n': fileName,
+      's': size,
+      'c': DateTime.now().millisecondsSinceEpoch,
+    };
+    final encrypted = await _cryptoService.encryptData(utf8.encode(jsonEncode(payloadMap)), _masterKey!);
+    final payloadStr = base64Encode(encrypted['nonce']) + ":" + base64Encode(encrypted['mac']) + ":" + base64Encode(encrypted['cipherText']);
 
     // Rule 017: Swapping tiny DB writes for transactional 2MB chunk buffering. Prevents DB/RAM blowout.
     // Rule 014: Logging ingest times dynamically
@@ -189,9 +241,16 @@ class FileVaultManager {
     const maxChunkSize = 2 * 1024 * 1024; // 2MB
 
     await _db!.transaction((txn) async {
+      final fileId = await txn.insert('nodes', {
+        'parent_id': parentId,
+        'is_folder': 0,
+        'payload': payloadStr,
+      });
+
       Future<void> flushBuilder() async {
         if (builder.isEmpty) return;
-        final encryptedChunk = await _cryptoService.encryptData(builder.takeBytes(), _masterKey!);
+        final aadBytes = utf8.encode('$fileId:$chunkIndex');
+        final encryptedChunk = await _cryptoService.encryptData(builder.takeBytes(), _masterKey!, aad: aadBytes);
         await txn.insert('file_chunks', {
           'file_id': fileId,
           'chunk_index': chunkIndex,
@@ -208,55 +267,59 @@ class FileVaultManager {
           await flushBuilder();
         }
       }
-      // Rule 017: Flush remainder of builder once stream exhausts
       await flushBuilder(); 
+
+      // Update aggregate usage perfectly preventing metadata leaks
+      await txn.update('vault_info', {'value': (currentUsed + size).toString()}, where: 'key = ?', whereArgs: ['total_used_bytes']);
     });
     
-    LoggingService().info("Vault AddFile: '$fileName' ($size bytes) ingested securely in ${watch.elapsedMilliseconds}ms");
+    LoggingService().info("Vault AddFile: Secure entity ingested in ${watch.elapsedMilliseconds}ms");
   }
 
   Future<void> extractFile(int fileId, String outputDir) async {
     if (!isOpen) throw Exception("Vault locked");
     
-    // Find node
     final res = await _db!.query('nodes', where: 'id = ?', whereArgs: [fileId]);
     if (res.isEmpty) throw Exception("File not found");
     final node = res.first;
     
-    final parts = (node['name'] as String).split(':');
+    final parts = (node['payload'] as String).split(':');
     final decBytes = await _cryptoService.decryptData(base64Decode(parts[2]), base64Decode(parts[0]), base64Decode(parts[1]), _masterKey!);
-    final plainName = utf8.decode(decBytes);
+    final map = jsonDecode(utf8.decode(decBytes)) as Map;
+    final plainName = map['n'] as String;
 
-    final outFile = File('$outputDir/$plainName');
+    final cleanName = p.basename(plainName); // Mitigates directory traversal
+    final outFile = File('$outputDir/$cleanName');
     final sink = outFile.openWrite();
 
-    // Rule 017: Enforcing SQLite limit/offset pagination to stream chunks dynamically
-    // Rule 014: Timing extraction process
     final watch = Stopwatch()..start();
     
     int offset = 0;
-    const limit = 5; // Loading batches of 5x 2MB (10MB) aggressively limits memory spikes
+    const limit = 5; 
 
     while (true) {
       final chunks = await _db!.query('file_chunks', where: 'file_id = ?', orderBy: 'chunk_index ASC', limit: limit, offset: offset, whereArgs: [fileId]);
       if (chunks.isEmpty) break;
 
       for (final chunk in chunks) {
+        final currentIdx = chunk['chunk_index'] as int;
+        final aadBytes = utf8.encode('$fileId:$currentIdx');
         final plainChunk = await _cryptoService.decryptData(
           chunk['data'] as Uint8List,
           chunk['nonce'] as Uint8List,
           chunk['mac'] as Uint8List,
-          _masterKey!
+          _masterKey!,
+          aad: aadBytes,
         );
         sink.add(plainChunk);
       }
       
       offset += limit;
-      // Rule 017: Force pipeline flush to garbage collector safely maintaining flat memory graph
       await sink.flush();
     }
     
     await sink.close();
-    LoggingService().info("Vault ExtractFile: '$plainName' reconstructed to '$outputDir' in ${watch.elapsedMilliseconds}ms");
+    LoggingService().info("Vault ExtractFile: Secure entity reconstructed to disk in ${watch.elapsedMilliseconds}ms");
   }
 }
+

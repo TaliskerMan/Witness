@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'ui/app_state.dart';
 import 'ui/screens/setup_screen.dart';
 import 'ui/screens/unlock_screen.dart';
+import 'ui/screens/recovery_key_screen.dart';
 import 'ui/screens/dashboard_screen.dart';
 
 import 'core/logging/logging_service.dart'; // Rule 017: Added so Logging Service can be initialized on startup
@@ -52,6 +53,8 @@ class HolfApp extends StatelessWidget {
               );
             case VaultStatus.uninitialized:
               return const SetupScreen();
+            case VaultStatus.setupComplete:
+              return const RecoveryKeyScreen();
             case VaultStatus.locked:
               return const UnlockScreen();
             case VaultStatus.unlocked:

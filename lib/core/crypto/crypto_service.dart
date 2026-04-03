@@ -23,13 +23,14 @@ class CryptoService {
   }
 
   /// Encrypts data using AES-256-GCM
-  Future<Map<String, dynamic>> encryptData(List<int> plainText, SecretKey key) async {
+  Future<Map<String, dynamic>> encryptData(List<int> plainText, SecretKey key, {List<int>? aad}) async {
     final nonce = List<int>.generate(_nonceLength, (i) => Random.secure().nextInt(256));
 
     final secretBox = await _aesGcm.encrypt(
       plainText,
       secretKey: key,
       nonce: nonce,
+      aad: aad ?? const <int>[],
     );
 
     return {
@@ -44,8 +45,9 @@ class CryptoService {
     List<int> cipherText,
     List<int> nonce,
     List<int> mac,
-    SecretKey key,
-  ) async {
+    SecretKey key, {
+    List<int>? aad,
+  }) async {
     final secretBox = SecretBox(
       cipherText,
       nonce: nonce,
@@ -55,6 +57,7 @@ class CryptoService {
     return await _aesGcm.decrypt(
       secretBox,
       secretKey: key,
+      aad: aad ?? const <int>[],
     );
   }
 
@@ -62,5 +65,9 @@ class CryptoService {
   List<int> generateSalt() {
     return List<int>.generate(_saltLength, (i) => Random.secure().nextInt(256));
   }
-}
 
+  /// Generates a highly secure Data Encryption Key (DEK)
+  Future<SecretKey> generateDataEncryptionKey() async {
+    return await _aesGcm.newSecretKey();
+  }
+}

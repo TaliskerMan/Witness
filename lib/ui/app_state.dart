@@ -6,7 +6,7 @@ import '../core/storage/file_vault_manager.dart';
 import '../core/crypto/crypto_service.dart';
 import '../core/crypto/totp_service.dart';
 
-enum VaultStatus { loading, uninitialized, locked, unlocked }
+enum VaultStatus { loading, uninitialized, setupComplete, locked, unlocked }
 
 class AppState extends ChangeNotifier {
   VaultStatus _status = VaultStatus.uninitialized;
@@ -54,27 +54,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> pickAndCreateVault(String masterPassword) async {
-    final savePath = await getSaveLocation(suggestedName: 'my_storage.vault');
-    if (savePath == null) return;
-    
-    vaultPath = savePath.path;
-    _status = VaultStatus.loading;
-    notifyListeners();
+  Future<void> createVault(String path, String masterPassword, {int maxBytes = 100 * 1024 * 1024}) async {
+    vaultPath = path;
+    // Removed global UI loading unmount
     
     try {
       final crypto = CryptoService();
-      final rSaltStr = crypto.generateSalt().sublist(0, 4).join('');
-      recoveryKey = "REC-${DateTime.now().millisecondsSinceEpoch.toRadixString(16).toUpperCase()}-$rSaltStr";
+      final randomBytes = crypto.generateSalt(); // 16 bytes of secure entropy
+      final secureHex = randomBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join('').toUpperCase();
+      recoveryKey = "REC-$secureHex";
       
-      await FileVaultManager.createVault(vaultPath!, masterPassword, recoveryKey!, crypto);
+      await FileVaultManager.createVault(vaultPath!, masterPassword, recoveryKey!, crypto, maxBytes: maxBytes);
       
       if (currentTotpSecret != null) {
         await _secureStorage.write(key: 'totp_secret', value: currentTotpSecret);
       }
       await _secureStorage.write(key: 'last_vault_path', value: vaultPath);
       
-      _status = VaultStatus.locked;
+      _status = VaultStatus.setupComplete;
       notifyListeners();
     } catch (e) {
       _status = VaultStatus.uninitialized;
@@ -83,9 +80,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> unlockVault(String secret, {bool isRecovery = false}) async {
-    _status = VaultStatus.loading;
+  void acknowledgeRecoveryKey() {
+    _status = VaultStatus.locked;
     notifyListeners();
+  }
+
+  Future<bool> unlockVault(String secret, {bool isRecovery = false}) async {
+    // Removed global UI loading unmount to preserve error snackbars
     try {
       final success = await vaultManager.unlockVault(vaultPath!, secret, isRecovery: isRecovery);
       if (success) {
