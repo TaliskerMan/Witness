@@ -23,64 +23,64 @@
 		<dict>
 			<key>cdhash</key>
 			<data>
-			KoxQrJs0y1i8y3pOrrntLuRnayM=
+			Aw6747FVWS5dSrhkUJgn6WhnmdE=
 			</data>
 			<key>requirement</key>
-			<string>identifier "io.flutter.flutter.app" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "io.flutter.flutter.app" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/FlutterMacOS.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			1eiDXAEy/VU9/fRSK+ZuV2Ttjhg=
+			FIp5p+U8xdsAmghQ0iBL3HocVqc=
 			</data>
 			<key>requirement</key>
-			<string>identifier "io.flutter.flutter-macos" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "io.flutter.flutter-macos" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/file_selector_macos.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			JGtHQYrgZbdWo+5vg6Sxo08KFYY=
+			OvUmYtaX8excGGkD0ipUTxGuAwk=
 			</data>
 			<key>requirement</key>
-			<string>identifier "org.cocoapods.file-selector-macos" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "org.cocoapods.file-selector-macos" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/flutter_secure_storage_darwin.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			I+0rb+VB50qlAtV4qtoEBBDmRj0=
+			twMsY1I+cycldZDeMf/jgmD/ak0=
 			</data>
 			<key>requirement</key>
-			<string>identifier "org.cocoapods.flutter-secure-storage-darwin" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "org.cocoapods.flutter-secure-storage-darwin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/objective_c.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			4XLSX49sipZj+1zguOPT56lTWNU=
+			xh+58gFBvjIk3zElMcGSzBbRc8I=
 			</data>
 			<key>requirement</key>
-			<string>identifier "io.flutter.flutter.native-assets.objective-c" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "io.flutter.flutter.native-assets.objective-c" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/sqlite3.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			zycMPH0ojy5VevCVxroBKGuqNbk=
+			nW8OUv6MZKNSeL/Qb3pZqeFOFBg=
 			</data>
 			<key>requirement</key>
-			<string>identifier "io.flutter.flutter.native-assets.sqlite3" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "io.flutter.flutter.native-assets.sqlite3" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Frameworks/url_launcher_macos.framework</key>
 		<dict>
 			<key>cdhash</key>
 			<data>
-			uFCLJ4Df6Tv9EfbdraXESnWKGzQ=
+			C9BSfeaTcQX6v2P1RpCr+odLAbM=
 			</data>
 			<key>requirement</key>
-			<string>identifier "org.cocoapods.url-launcher-macos" and anchor apple generic and certificate leaf[subject.CN] = "Apple Development: Charles Talk (4293BF5DTG)" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */</string>
+			<string>identifier "org.cocoapods.url-launcher-macos" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "89B5GL8WMK"</string>
 		</dict>
 		<key>Resources/AppIcon.icns</key>
 		<dict>
@@ -107,7 +107,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			dlmRlB/BvC4xJ3awgpABMpMQHyKqiKvLaLRNJOuARV4=
+			BTMPPNoas8Rcqscsjj8ld2K6NezvaM6UB2+9E77HGA4=
 			</data>
 		</dict>
 	</dict>

@@ -52,8 +52,57 @@ else
     sha512sum "${ZIP_FILE}" > "${ZIP_FILE}.sha512"
 fi
 
-echo "==> macOS Signing Deferred"
-echo "    Rule 17: GPG signing is disabled for macOS. The app should be signed by an Apple Developer Certificate."
+echo "==> macOS Signing"
+# Authenticate automatically since script runs natively in user's terminal
+SIGNING_IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -n 1 | awk -F'"' '{print $2}')
+
+if [ -n "$SIGNING_IDENTITY" ]; then
+    echo "    Found Developer Identity: $SIGNING_IDENTITY"
+    
+    echo "    Re-structuring dynamically generated Flutter frameworks to comply with Apple's symlink codesign standards..."
+    for framework in "${STAGING_DIR}/Holf.app/Contents/Frameworks/"*.framework; do
+        if [ -d "$framework" ]; then
+            binary_name=$(basename "$framework" .framework)
+            if [ -f "$framework/$binary_name" ] && [ ! -L "$framework/$binary_name" ]; then
+                echo "      -> Fixing $binary_name framework tree"
+                mkdir -p "$framework/Versions/A"
+                mv "$framework/$binary_name" "$framework/Versions/A/"
+                
+                if [ -d "$framework/Resources" ] && [ ! -L "$framework/Resources" ]; then
+                    if [ -d "$framework/Versions/A/Resources" ]; then
+                        cp -R "$framework/Resources/"* "$framework/Versions/A/Resources/" 2>/dev/null || true
+                        rm -rf "$framework/Resources"
+                    else
+                        mv "$framework/Resources" "$framework/Versions/A/" 2>/dev/null || true
+                    fi
+                fi
+                
+                rm -rf "$framework/Versions/Current" "$framework/Resources" "$framework/$binary_name"
+                ln -sf "A" "$framework/Versions/Current"
+                ln -sf "Versions/Current/Resources" "$framework/Resources"
+                ln -sf "Versions/Current/$binary_name" "$framework/$binary_name"
+            fi
+        fi
+    done
+    
+    echo "    Cleaning xattr and DS_Store properties to prevent ambiguous bundle format errors..."
+    xattr -cr "${STAGING_DIR}/Holf.app"
+    find "${STAGING_DIR}/Holf.app" -name ".DS_Store" -delete
+    
+    echo "    Applying deep code signature to Holf.app..."
+    codesign --deep --force --options runtime --timestamp -s "$SIGNING_IDENTITY" "${STAGING_DIR}/Holf.app"
+    
+    echo "    Re-packaging newly signed DMG..."
+    rm -f "${DMG_FILE}"
+    hdiutil create -volname "Holf" -srcfolder "${STAGING_DIR}" -ov -format UDZO "${DMG_FILE}" > /dev/null
+    
+    echo "    Updating SHA512 hash..."
+    sha512sum "${DMG_FILE}" > "${DMG_FILE}.sha512"
+    echo "    Signing and Packaging Complete!"
+else
+    echo "    WARNING: Could not find a valid 'Developer ID Application' certificate in your keychain."
+    echo "    The app will remain ad-hoc signed."
+fi
 
 echo ""
 echo "==================================="
