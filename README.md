@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="assets/witness.png" width="128" height="128" alt="Witness Logo">
+  <img src="https://raw.githubusercontent.com/TaliskerMan/Witness/main/assets/witness.png" width="128" height="128" alt="Witness Logo">
   <h1>Witness</h1>
   <p><strong>Linux Security Auditor — Nordheim Online</strong></p>
 
   <p>
-    <a href="https://github.com/nordheim-online/witness/releases/latest">
-      <img src="https://img.shields.io/github/v/release/nordheim-online/witness?label=release&color=7C4DFF" alt="Latest Release">
+    <a href="https://github.com/TaliskerMan/Witness/releases/latest">
+      <img src="https://img.shields.io/github/v/release/TaliskerMan/Witness?label=release&color=7C4DFF" alt="Latest Release">
     </a>
     <img src="https://img.shields.io/badge/platform-Linux-informational?logo=linux" alt="Linux">
     <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0">
@@ -85,7 +85,7 @@ Each finding includes:
 
 ### From the Official Release (Recommended)
 
-Download the three files from the [latest release](https://github.com/nordheim-online/witness/releases/latest):
+Download the three files from the [latest release](https://github.com/TaliskerMan/Witness/releases/latest):
 
 | File | Purpose |
 |------|---------|
@@ -127,7 +127,7 @@ The package registers the Witness icon in GNOME, creates a `.desktop` launcher, 
 **Requirements:** Flutter SDK (stable channel), `dpkg-deb`, `gpg`, `gh` CLI
 
 ```bash
-git clone https://github.com/nordheim-online/witness.git
+git clone https://github.com/TaliskerMan/Witness.git
 cd witness
 flutter pub get
 flutter build linux --release
