@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/TaliskerMan/Witness/main/assets/witness.png" width="128" height="128" alt="Witness Logo">
+  <img src="https://raw.githubusercontent.com/TaliskerMan/Witness/main/assets/witness.png?v=2" width="128" height="128" alt="Witness Logo">
   <h1>Witness</h1>
   <p><strong>Linux Security Auditor — Nordheim Online</strong></p>
 
