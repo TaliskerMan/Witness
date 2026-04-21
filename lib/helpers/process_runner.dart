@@ -1,0 +1,84 @@
+import 'dart:io';
+
+// ── Result model ──────────────────────────────────────────────────────────────
+
+class ProcessResultModel {
+  final int exitCode;
+  final String stdout;
+  final String stderr;
+
+  ProcessResultModel({
+    required this.exitCode,
+    required this.stdout,
+    required this.stderr,
+  });
+
+  bool get isSuccess => exitCode == 0;
+}
+
+// ── Runner ────────────────────────────────────────────────────────────────────
+
+/// Safe subprocess execution helper.
+///
+/// ## Security contract (H-01 / H-02)
+/// - [run] takes a validated argument *list*; arguments are never shell-interpolated.
+/// - [runPrivileged] wraps a *static*, compile-time-fixed argument list with
+///   `pkexec`.  The argument list is built by callers from constant strings only;
+///   user-supplied data must never appear here.
+/// - No `sh -c` shell expansion is used anywhere.  If you need shell features
+///   (pipes, redirects) use explicit chained [Process.run] calls instead.
+class ProcessRunner {
+  // ── Unprivileged execution ─────────────────────────────────────────────────
+
+  /// Runs [executable] with [arguments].
+  ///
+  /// Arguments are passed directly to the OS without shell expansion, so
+  /// no injection is possible regardless of argument content.
+  static Future<ProcessResultModel> run(
+    String executable,
+    List<String> arguments, {
+    bool runInShell = false,
+  }) async {
+    try {
+      final result =
+          await Process.run(executable, arguments, runInShell: runInShell);
+      return ProcessResultModel(
+        exitCode: result.exitCode,
+        stdout: result.stdout.toString(),
+        stderr: result.stderr.toString(),
+      );
+    } catch (e) {
+      return ProcessResultModel(exitCode: -1, stdout: '', stderr: e.toString());
+    }
+  }
+
+  // ── Privileged execution ───────────────────────────────────────────────────
+
+  /// Runs [executable] with [arguments] via `pkexec` (PolicyKit elevation).
+  ///
+  /// **Security requirement (H-01):** [executable] and every element of
+  /// [arguments] MUST be a compile-time constant or a value derived from a
+  /// trusted, static source (e.g. a fixed command string from a module).
+  /// Never pass user-supplied text as [executable] or any argument element.
+  ///
+  /// pkexec will prompt the desktop authentication agent for authorisation.
+  /// The arguments are passed directly to the OS — no shell interpolation.
+  static Future<ProcessResultModel> runPrivileged(
+    String executable,
+    List<String> arguments,
+  ) async {
+    try {
+      // pkexec <executable> [arguments…]
+      // Arguments are an explicit OS-level list — no sh -c, no expansion.
+      final result =
+          await Process.run('pkexec', [executable, ...arguments]);
+      return ProcessResultModel(
+        exitCode: result.exitCode,
+        stdout: result.stdout.toString(),
+        stderr: result.stderr.toString(),
+      );
+    } catch (e) {
+      return ProcessResultModel(exitCode: -1, stdout: '', stderr: e.toString());
+    }
+  }
+}

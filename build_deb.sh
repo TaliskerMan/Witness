@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Witness Official DEB Release Builder
+# Nordheim Online — Chuck Talk <chuck@nordheim.online>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Produces:
+#   witness_<VERSION>_amd64.deb          — installable Debian package
+#   witness_<VERSION>_amd64.deb.asc      — GPG detached signature (armored)
+#   witness_<VERSION>_amd64.deb.sha512   — SHA-512 checksum file
+#   chuck_pubkey.asc                     — Signer's exported public key
+# =============================================================================
+
+set -euo pipefail
+
+# ── Identity ──────────────────────────────────────────────────────────────────
+export DEBFULLNAME="Chuck Talk"
+export DEBEMAIL="chuck@nordheim.online"
+GPG_KEY="chuck@nordheim.online"
+PKG_NAME="witness"
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${SCRIPT_DIR}"
+
+BUILD_DIR="${SCRIPT_DIR}/build/linux/x64/release/bundle"
+PACKAGING_ROOT="${SCRIPT_DIR}/packaging/linux_build"
+ARTIFACTS_DIR="${PACKAGING_ROOT}/artifacts"
+DEB_ROOT="${PACKAGING_ROOT}/deb_pkg"
+
+# ── Pre-flight checks ─────────────────────────────────────────────────────────
+echo "==> Pre-flight checks..."
+for cmd in flutter dpkg-deb gpg gh sha512sum; do
+    command -v "$cmd" >/dev/null 2>&1 \
+        || { echo >&2 "  ERROR: '$cmd' not found. Please install it."; exit 1; }
+done
+
+if [ ! -f "${SCRIPT_DIR}/assets/witness.png" ]; then
+    echo >&2 "  ERROR: assets/witness.png not found. Cannot build icons."
+    exit 1
+fi
+
+# ── Version ───────────────────────────────────────────────────────────────────
+echo "==> Reading version from pubspec.yaml..."
+RAW_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+VERSION="${RAW_VERSION%+*}"          # strip build number → e.g. 1.0.0
+BUILD_NUM="${RAW_VERSION#*+}"        # build number     → e.g. 1
+DEB_VERSION="${VERSION}-${BUILD_NUM}"
+
+echo "    Package  : ${PKG_NAME}"
+echo "    Version  : ${VERSION}  (DEB: ${DEB_VERSION})"
+
+# ── Flutter build ─────────────────────────────────────────────────────────────
+echo "==> Building Flutter Linux release..."
+flutter build linux --release
+
+if [ ! -d "${BUILD_DIR}" ]; then
+    echo >&2 "  ERROR: Build output not found at: ${BUILD_DIR}"
+    exit 1
+fi
+
+# ── Stage DEB layout ──────────────────────────────────────────────────────────
+echo "==> Preparing DEB staging area..."
+rm -rf "${DEB_ROOT}"
+
+# Standard FHS layout for a Flutter Linux application
+mkdir -p "${DEB_ROOT}/DEBIAN"
+mkdir -p "${DEB_ROOT}/usr/bin"
+mkdir -p "${DEB_ROOT}/usr/lib/${PKG_NAME}"
+mkdir -p "${DEB_ROOT}/usr/share/applications"
+mkdir -p "${DEB_ROOT}/usr/share/doc/${PKG_NAME}"
+
+# GNOME hicolor icon tree — install at three sizes so the Dock, launcher,
+# and file manager all get the highest-quality variant.
+for SIZE in 48 128 256; do
+    mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps"
+done
+
+mkdir -p "${ARTIFACTS_DIR}"
+
+# ── Copy Flutter bundle ───────────────────────────────────────────────────────
+echo "==> Copying build artifacts..."
+cp    "${BUILD_DIR}/${PKG_NAME}" "${DEB_ROOT}/usr/lib/${PKG_NAME}/${PKG_NAME}"
+cp -r "${BUILD_DIR}/lib/."      "${DEB_ROOT}/usr/lib/${PKG_NAME}/lib/"
+cp -r "${BUILD_DIR}/data/."     "${DEB_ROOT}/usr/lib/${PKG_NAME}/data/"
+
+# ── Wrapper script (keeps /usr/bin clean) ─────────────────────────────────────
+cat > "${DEB_ROOT}/usr/bin/${PKG_NAME}" << 'WRAPPER'
+#!/bin/bash
+exec /usr/lib/witness/witness "$@"
+WRAPPER
+chmod 0755 "${DEB_ROOT}/usr/bin/${PKG_NAME}"
+
+# ── Icons ─────────────────────────────────────────────────────────────────────
+# Install the PNG at all three hicolor sizes.
+# If ImageMagick's 'convert' is available we scale properly; otherwise we copy
+# the original at each size (still valid — GNOME will scale as needed).
+echo "==> Installing icons..."
+SRC_ICON="${SCRIPT_DIR}/assets/witness.png"
+
+if command -v convert >/dev/null 2>&1; then
+    for SIZE in 48 128 256; do
+        convert "${SRC_ICON}" \
+            -resize "${SIZE}x${SIZE}" \
+            "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/${PKG_NAME}.png"
+        echo "    Created ${SIZE}x${SIZE} icon"
+    done
+else
+    echo "    ImageMagick not found — copying source PNG to all sizes (GNOME will scale)"
+    for SIZE in 48 128 256; do
+        cp "${SRC_ICON}" \
+           "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/${PKG_NAME}.png"
+    done
+fi
+
+# ── .desktop file ─────────────────────────────────────────────────────────────
+# StartupWMClass must match the Flutter window class so GNOME Shell can
+# associate running windows with the Dock launcher entry.
+echo "==> Writing .desktop entry..."
+cat > "${DEB_ROOT}/usr/share/applications/${PKG_NAME}.desktop" << DESKTOP
+[Desktop Entry]
+Version=${VERSION}
+Type=Application
+Name=Witness
+GenericName=Linux Security Auditor
+Comment=Read-only Linux security review and hardening advisor
+Exec=/usr/bin/${PKG_NAME}
+Icon=${PKG_NAME}
+Terminal=false
+Categories=System;Security;Utility;
+Keywords=security;audit;hardening;linux;
+StartupWMClass=witness
+StartupNotify=true
+DESKTOP
+
+# ── Documentation ─────────────────────────────────────────────────────────────
+if [ -f "${SCRIPT_DIR}/LICENSE" ]; then
+    cp "${SCRIPT_DIR}/LICENSE" "${DEB_ROOT}/usr/share/doc/${PKG_NAME}/copyright"
+fi
+
+# ── DEBIAN/control ────────────────────────────────────────────────────────────
+echo "==> Generating DEBIAN/control..."
+INSTALLED_SIZE=$(du -sk "${DEB_ROOT}" | awk '{print $1}')
+cat > "${DEB_ROOT}/DEBIAN/control" << CONTROL
+Package: ${PKG_NAME}
+Version: ${DEB_VERSION}
+Architecture: amd64
+Maintainer: ${DEBFULLNAME} <${DEBEMAIL}>
+Section: utils
+Priority: optional
+Installed-Size: ${INSTALLED_SIZE}
+Depends: libgtk-3-0 (>= 3.22), libglib2.0-0, libc6, libsqlite3-0
+Homepage: https://github.com/nordheim-online/witness
+Description: Witness — Linux Security Auditor
+ Witness performs read-only security checks against the running Linux
+ system and presents prioritised findings with guided remediation steps.
+ .
+ Covers: SSH, UFW, Fail2Ban, Sysctl kernel hardening, AppArmor,
+ file permissions, and scheduled scan history with PDF reporting.
+ .
+ Released under the GNU Affero General Public License v3.0.
+CONTROL
+
+# ── DEBIAN/postinst ───────────────────────────────────────────────────────────
+# Refreshes the GNOME icon cache so the Dock icon appears immediately
+# without requiring a logout/login cycle.
+cat > "${DEB_ROOT}/DEBIAN/postinst" << 'POSTINST'
+#!/bin/bash
+set -e
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications || true
+fi
+POSTINST
+chmod 0755 "${DEB_ROOT}/DEBIAN/postinst"
+
+# ── DEBIAN/postrm ─────────────────────────────────────────────────────────────
+cat > "${DEB_ROOT}/DEBIAN/postrm" << 'POSTRM'
+#!/bin/bash
+set -e
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications || true
+fi
+POSTRM
+chmod 0755 "${DEB_ROOT}/DEBIAN/postrm"
+
+# ── Build DEB ─────────────────────────────────────────────────────────────────
+echo "==> Building .deb package..."
+DEB_FILENAME="${PKG_NAME}_${VERSION}_amd64.deb"
+DEB_FILE="${ARTIFACTS_DIR}/${DEB_FILENAME}"
+
+dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${DEB_FILE}"
+
+if [ ! -f "${DEB_FILE}" ]; then
+    echo >&2 "  ERROR: DEB file was not produced."
+    exit 1
+fi
+
+echo "    Package  : ${DEB_FILE}"
+echo "    Size     : $(du -sh "${DEB_FILE}" | awk '{print $1}')"
+
+# ── SHA-512 checksum ──────────────────────────────────────────────────────────
+echo "==> Generating SHA-512 checksum..."
+sha512sum "${DEB_FILE}" > "${DEB_FILE}.sha512"
+echo "    $(cat "${DEB_FILE}.sha512")"
+
+# ── GPG detached signature ────────────────────────────────────────────────────
+echo "==> GPG detached signing (armored)..."
+if gpg --list-secret-keys "${GPG_KEY}" >/dev/null 2>&1; then
+    gpg --local-user "${GPG_KEY}" \
+        --armor \
+        --detach-sign \
+        "${DEB_FILE}"
+    echo "    Signature: ${DEB_FILE}.asc"
+
+    # Export the public key so users can verify without fetching from a keyserver
+    gpg --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+    echo "    Public key: ${ARTIFACTS_DIR}/chuck_pubkey.asc"
+else
+    echo >&2 "  ERROR: GPG key '${GPG_KEY}' not found in keyring."
+    echo >&2 "  Run:  gpg --list-secret-keys"
+    exit 1
+fi
+
+# ── GitHub release ────────────────────────────────────────────────────────────
+echo "==> Pushing GitHub release v${VERSION}..."
+git tag -a "v${VERSION}" -m "Witness v${VERSION} — Official Release" 2>/dev/null \
+    || echo "    Tag v${VERSION} already exists — skipping tag creation"
+git push origin "v${VERSION}" 2>/dev/null \
+    || echo "    Tag already pushed — continuing"
+
+SHA512_DIGEST=$(awk '{print $1}' "${DEB_FILE}.sha512")
+
+RELEASE_NOTES="## Witness v${VERSION} — Linux Security Auditor
+
+**Nordheim Online · Chuck Talk**
+Released under AGPL-3.0
+
+---
+
+### Installation
+
+\`\`\`bash
+# 1. Import the signing key
+gpg --import chuck_pubkey.asc
+
+# 2. Verify the signature
+gpg --verify witness_${VERSION}_amd64.deb.asc witness_${VERSION}_amd64.deb
+
+# 3. Verify the checksum
+sha512sum -c witness_${VERSION}_amd64.deb.sha512
+
+# 4. Install
+sudo dpkg -i witness_${VERSION}_amd64.deb
+sudo apt-get install -f   # resolve any missing dependencies
+\`\`\`
+
+---
+
+### SHA-512 Checksum
+\`\`\`
+${SHA512_DIGEST}  witness_${VERSION}_amd64.deb
+\`\`\`"
+
+RELEASE_ASSETS=(
+    "${DEB_FILE}"
+    "${DEB_FILE}.asc"
+    "${DEB_FILE}.sha512"
+    "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+)
+
+# Check if a release already exists for this tag.
+# If it does, upload/overwrite assets rather than failing on a duplicate.
+if gh release view "v${VERSION}" >/dev/null 2>&1; then
+    echo "    Release v${VERSION} already exists — uploading/overwriting assets..."
+    gh release upload "v${VERSION}" \
+        "${RELEASE_ASSETS[@]}" \
+        --clobber
+    echo "    Assets updated on existing release v${VERSION}"
+else
+    gh release create "v${VERSION}" \
+        "${RELEASE_ASSETS[@]}" \
+        --title "Witness v${VERSION}" \
+        --notes "${RELEASE_NOTES}"
+    echo "    Release v${VERSION} created"
+fi
+
+# ── Summary ───────────────────────────────────────────────────────────────────
+echo ""
+echo "=================================================="
+echo "  Witness v${VERSION} Release Complete"
+echo "=================================================="
+echo "  DEB      : ${DEB_FILE}"
+echo "  Signature: ${DEB_FILE}.asc"
+echo "  Checksum : ${DEB_FILE}.sha512"
+echo "  Pubkey   : ${ARTIFACTS_DIR}/chuck_pubkey.asc"
+echo "  GitHub   : v${VERSION} release published"
+echo "=================================================="

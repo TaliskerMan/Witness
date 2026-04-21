@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import '../../core/models/finding.dart';
+import '../../helpers/process_runner.dart';
+import 'package:go_router/go_router.dart';
+
+class RemediationConfirmationSheet extends StatefulWidget {
+  final Finding finding;
+  const RemediationConfirmationSheet({super.key, required this.finding});
+
+  @override
+  State<RemediationConfirmationSheet> createState() => _RemediationConfirmationSheetState();
+}
+
+class _RemediationConfirmationSheetState extends State<RemediationConfirmationSheet> {
+  bool _understandRisk = false;
+  bool _isFixing = false;
+
+  void _applyFix() async {
+    setState(() {
+      _isFixing = true;
+    });
+
+    if (widget.finding.fixCommand != null) {
+      // H-01 / H-02: Split the static fix command into executable + argument
+      // list.  fixCommand values are compile-time constants defined in each
+      // scan module — they never contain user-supplied data.
+      final parts = widget.finding.fixCommand!.trim().split(RegExp(r'\s+'));
+      final executable = parts.first;
+      final arguments = parts.skip(1).toList();
+
+      final result =
+          await ProcessRunner.runPrivileged(executable, arguments);
+
+      if (!mounted) return;
+
+      if (result.isSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Remediation applied successfully. Please re-scan.')),
+        );
+        context.pop(true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to apply fix: \${result.stderr}')),
+        );
+        setState(() {
+          _isFixing = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Confirm Remediation', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.redAccent)),
+          const SizedBox(height: 16),
+          const Text('You are about to execute the following command with elevated privileges (if required):',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.black87,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              widget.finding.fixCommand ?? 'No command available',
+              style: const TextStyle(fontFamily: 'monospace', color: Colors.greenAccent),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (widget.finding.fixNotes != null) ...[
+             Container(
+               padding: const EdgeInsets.all(12),
+               decoration: BoxDecoration(
+                 color: Colors.orange.withValues(alpha: 0.1),
+                 border: Border.all(color: Colors.orange),
+                 borderRadius: BorderRadius.circular(8),
+               ),
+               child: Row(
+                 children: [
+                   const Icon(Icons.warning, color: Colors.orange),
+                   const SizedBox(width: 8),
+                   Expanded(child: Text(widget.finding.fixNotes!)),
+                 ],
+               ),
+             ),
+             const SizedBox(height: 16),
+          ],
+          CheckboxListTile(
+            title: const Text('I understand the risks of modifying system configuration and have tested my alternative access.'),
+            value: _understandRisk,
+            activeColor: Colors.redAccent,
+            onChanged: (val) {
+              setState(() {
+                _understandRisk = val ?? false;
+              });
+            },
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => context.pop(false),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+                onPressed: (_understandRisk && !_isFixing) ? _applyFix : null,
+                child: _isFixing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Text('Apply Fix'),
+              ),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+}
