@@ -1,71 +1,76 @@
-# Holf macOS Signing Plan
+# Witness v1.0.0 — Release Signing Plan
 
-## Current Status
+## Signing Identity
 
-Using a **personal Apple Developer certificate** for local development and testing.
-Not yet enrolled as an Organization — see Future Plan below.
+| Field | Value |
+|-------|-------|
+| Signer | Chuck Talk |
+| Email / Key ID | `chuck@nordheim.online` |
+| Key type | GPG (asymmetric, armored) |
+| Signature type | Detached (`.asc`) |
+| Hash algorithm | SHA-512 |
 
 ---
 
-## Phase 1 — Personal Certificate (Today)
+## What is signed and how
 
-### What this gives you
-- Ability to run `flutter run -d macos` on your own Mac
-- Ability to build a signed DMG for direct distribution (outside the App Store)
-- App Store distribution under your **personal name** (not Nordheim Online)
+Every official release of Witness produces four artifacts:
 
-### Steps to Configure in Xcode
+| File | Description |
+|------|-------------|
+| `witness_<VERSION>_amd64.deb` | The installable Debian package |
+| `witness_<VERSION>_amd64.deb.asc` | GPG armored detached signature of the DEB |
+| `witness_<VERSION>_amd64.deb.sha512` | SHA-512 checksum of the DEB |
+| `chuck_pubkey.asc` | Signer's exported GPG public key |
 
-> Always open the workspace, not the project:
-> ```bash
-> open /Users/charlestalk/AntiGravity/Holf/macos/Runner.xcworkspace
-> ```
+The `.asc` file is produced by:
 
-1. In the **left sidebar**, click the blue **Runner** project icon at the top
-2. Under **TARGETS**, select **Runner**
-3. Go to the **Signing & Capabilities** tab
-4. Set dropdown to **Debug**, check ✅ **Automatically manage signing**, select your **Team**
-5. Repeat for **Release** in the same dropdown
-6. If your account is not listed, go to **Xcode → Settings → Accounts → `+` → Apple ID** and sign in
-
-### Run after signing is configured
 ```bash
-cd /Users/charlestalk/AntiGravity/Holf
-flutter run -d macos
+gpg --local-user chuck@nordheim.online --armor --detach-sign witness_<VERSION>_amd64.deb
+```
+
+The public key is exported with:
+
+```bash
+gpg --armor --export chuck@nordheim.online > chuck_pubkey.asc
 ```
 
 ---
 
-## Phase 2 — Organization Certificate (Future: Nordheim Online LLC)
+## User Verification Steps
 
-### What this requires
-- A **DUNS number** for your LLC (free via [Dun & Bradstreet](https://www.dnb.com/duns-number/get-a-duns-number.html), ~5 business days)
-- A **separate $99/year Apple Developer account** enrolled as an Organization under the LLC's legal name and address
-- Re-signing all Holf builds with the Organization team certificate
+```bash
+# Import the signing key (only needed once)
+gpg --import chuck_pubkey.asc
 
-### What this gives you
-- App Store listings show **"Nordheim Online"** as the developer
-- Ability to add team members under the Organization account
-- Required for any App Store distribution under the LLC brand
+# Verify the GPG detached signature
+gpg --verify witness_<VERSION>_amd64.deb.asc witness_<VERSION>_amd64.deb
 
-### Important Notes
-- Your existing personal certificate **cannot be transferred** to the Organization account
-- Apps published under one account cannot be moved to the other without republishing as a new app
-- Start the DUNS number process early — it can take time to process
+# Verify the SHA-512 checksum
+sha512sum -c witness_<VERSION>_amd64.deb.sha512
+```
+
+A successful GPG verification produces output like:
+
+```
+gpg: Signature made Mon 21 Apr 2025
+gpg:                using RSA key ...
+gpg: Good signature from "Chuck Talk <chuck@nordheim.online>"
+```
 
 ---
 
-## Entitlements Reference
+## Build and Release Process
 
-Both `DebugProfile.entitlements` and `Release.entitlements` currently include:
+All signing is automated by `build_deb.sh` at the project root.
+The script enforces the following sequence on every release:
 
-| Entitlement | Purpose |
-|---|---|
-| `com.apple.security.app-sandbox` | macOS sandbox (required for App Store) |
-| `com.apple.security.cs.allow-jit` | Flutter debug JIT compilation |
-| `com.apple.security.network.server` | Local network access |
-| `com.apple.security.files.user-selected.read-write` | File picker (open/save vault files) |
-| `keychain-access-groups` | `flutter_secure_storage` Keychain access for TOTP secret + vault path |
+1. `flutter build linux --release`
+2. Stage DEB package layout (FHS-compliant)
+3. `dpkg-deb --build --root-owner-group`
+4. `sha512sum` → `.sha512` file
+5. `gpg --detach-sign --armor` → `.asc` file
+6. `gpg --export` → `chuck_pubkey.asc`
+7. `gh release create/upload` — attaches all four artifacts
 
-The `keychain-access-groups` entitlement requires a signed development certificate to build.
-It will **not** work with an unsigned or ad-hoc build.
+No unsigned packages are ever distributed.
