@@ -1,7 +1,7 @@
 name: witness
 description: "Witness — Linux Security Review Application"
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.0.0+3
 
 environment:
   sdk: ^3.1.0
