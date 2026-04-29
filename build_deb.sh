@@ -203,7 +203,7 @@ chmod 0755 "${DEB_ROOT}/DEBIAN/postrm"
 
 # ── Build DEB ─────────────────────────────────────────────────────────────────
 echo "==> Building .deb package..."
-DEB_FILENAME="${PKG_NAME}_${VERSION}_amd64.deb"
+DEB_FILENAME="${PKG_NAME}_${DEB_VERSION}_amd64.deb"
 DEB_FILE="${ARTIFACTS_DIR}/${DEB_FILENAME}"
 
 dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${DEB_FILE}"
@@ -240,15 +240,15 @@ else
 fi
 
 # ── GitHub release ────────────────────────────────────────────────────────────
-echo "==> Pushing GitHub release v${VERSION}..."
-git tag -a "v${VERSION}" -m "Witness v${VERSION} — Official Release" 2>/dev/null \
-    || echo "    Tag v${VERSION} already exists — skipping tag creation"
-git push origin "v${VERSION}" 2>/dev/null \
+echo "==> Pushing GitHub release v${DEB_VERSION}..."
+git tag -a "v${DEB_VERSION}" -m "Witness v${DEB_VERSION} — Official Release" 2>/dev/null \
+    || echo "    Tag v${DEB_VERSION} already exists — skipping tag creation"
+git push origin "v${DEB_VERSION}" 2>/dev/null \
     || echo "    Tag already pushed — continuing"
 
 SHA512_DIGEST=$(awk '{print $1}' "${DEB_FILE}.sha512")
 
-RELEASE_NOTES="## Witness v${VERSION} — Linux Security Auditor
+RELEASE_NOTES="## Witness v${DEB_VERSION} — Linux Security Auditor
 
 **Nordheim Online · Chuck Talk**
 Released under AGPL-3.0
@@ -262,13 +262,13 @@ Released under AGPL-3.0
 gpg --import chuck_pubkey.asc
 
 # 2. Verify the signature
-gpg --verify witness_${VERSION}_amd64.deb.asc witness_${VERSION}_amd64.deb
+gpg --verify witness_${DEB_VERSION}_amd64.deb.asc witness_${DEB_VERSION}_amd64.deb
 
 # 3. Verify the checksum
-sha512sum -c witness_${VERSION}_amd64.deb.sha512
+sha512sum -c witness_${DEB_VERSION}_amd64.deb.sha512
 
 # 4. Install
-sudo dpkg -i witness_${VERSION}_amd64.deb
+sudo dpkg -i witness_${DEB_VERSION}_amd64.deb
 sudo apt-get install -f   # resolve any missing dependencies
 \`\`\`
 
@@ -276,7 +276,7 @@ sudo apt-get install -f   # resolve any missing dependencies
 
 ### SHA-512 Checksum
 \`\`\`
-${SHA512_DIGEST}  witness_${VERSION}_amd64.deb
+${SHA512_DIGEST}  witness_${DEB_VERSION}_amd64.deb
 \`\`\`"
 
 RELEASE_ASSETS=(
@@ -288,28 +288,28 @@ RELEASE_ASSETS=(
 
 # Check if a release already exists for this tag.
 # If it does, upload/overwrite assets rather than failing on a duplicate.
-if gh release view "v${VERSION}" >/dev/null 2>&1; then
-    echo "    Release v${VERSION} already exists — uploading/overwriting assets..."
-    gh release upload "v${VERSION}" \
+if gh release view "v${DEB_VERSION}" >/dev/null 2>&1; then
+    echo "    Release v${DEB_VERSION} already exists — uploading/overwriting assets..."
+    gh release upload "v${DEB_VERSION}" \
         "${RELEASE_ASSETS[@]}" \
         --clobber
-    echo "    Assets updated on existing release v${VERSION}"
+    echo "    Assets updated on existing release v${DEB_VERSION}"
 else
-    gh release create "v${VERSION}" \
+    gh release create "v${DEB_VERSION}" \
         "${RELEASE_ASSETS[@]}" \
-        --title "Witness v${VERSION}" \
+        --title "Witness v${DEB_VERSION}" \
         --notes "${RELEASE_NOTES}"
-    echo "    Release v${VERSION} created"
+    echo "    Release v${DEB_VERSION} created"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "=================================================="
-echo "  Witness v${VERSION} Release Complete"
+echo "  Witness v${DEB_VERSION} Release Complete"
 echo "=================================================="
 echo "  DEB      : ${DEB_FILE}"
 echo "  Signature: ${DEB_FILE}.asc"
 echo "  Checksum : ${DEB_FILE}.sha512"
 echo "  Pubkey   : ${ARTIFACTS_DIR}/chuck_pubkey.asc"
-echo "  GitHub   : v${VERSION} release published"
+echo "  GitHub   : v${DEB_VERSION} release published"
 echo "=================================================="
