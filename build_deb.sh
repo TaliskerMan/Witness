@@ -41,10 +41,22 @@ if [ ! -f "${SCRIPT_DIR}/assets/witness.png" ]; then
 fi
 
 # ── Version ───────────────────────────────────────────────────────────────────
-echo "==> Reading version from pubspec.yaml..."
+echo "==> Auto-incrementing version in pubspec.yaml..."
 RAW_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
 VERSION="${RAW_VERSION%+*}"          # strip build number → e.g. 1.0.0
 BUILD_NUM="${RAW_VERSION#*+}"        # build number     → e.g. 1
+
+NEW_BUILD_NUM=$((BUILD_NUM + 1))
+sed -i "s/^version: ${VERSION}+${BUILD_NUM}/version: ${VERSION}+${NEW_BUILD_NUM}/" pubspec.yaml
+
+# Commit the version bump
+git commit -m "chore: bump build number to ${NEW_BUILD_NUM}" pubspec.yaml || true
+git push origin main 2>/dev/null || echo "    Warning: failed to push version bump to origin"
+
+# Re-read version after update
+RAW_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+VERSION="${RAW_VERSION%+*}"
+BUILD_NUM="${RAW_VERSION#*+}"
 DEB_VERSION="${VERSION}-${BUILD_NUM}"
 
 echo "    Package  : ${PKG_NAME}"
@@ -129,7 +141,7 @@ Icon=${PKG_NAME}
 Terminal=false
 Categories=System;Security;Utility;
 Keywords=security;audit;hardening;linux;
-StartupWMClass=witness
+StartupWMClass=com.nordheim.witness
 StartupNotify=true
 DESKTOP
 
