@@ -1,5 +1,3 @@
-import 'package:drift/drift.dart';
-
 import '../db/database.dart';
 import 'scan_engine.dart';
 import 'scan_repository.dart';
@@ -31,8 +29,7 @@ class SchedulerService {
     final enabled = await _readBool(_enabledKey, defaultValue: true);
     final hours = await _readInt(_intervalKey, defaultValue: 24);
     final lastStr = await _readString(_lastScanKey);
-    final lastScan =
-        lastStr != null ? DateTime.tryParse(lastStr) : null;
+    final lastScan = lastStr != null ? DateTime.tryParse(lastStr) : null;
 
     return SchedulerSettings(
       enabled: enabled,
@@ -56,8 +53,8 @@ class SchedulerService {
     final now = DateTime.now();
     final last = settings.lastScanAt;
 
-    final isDue = last == null ||
-        now.difference(last).inHours >= settings.intervalHours;
+    final isDue =
+        last == null || now.difference(last).inHours >= settings.intervalHours;
 
     if (isDue) {
       await _runScheduledScan();

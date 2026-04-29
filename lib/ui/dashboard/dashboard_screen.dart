@@ -5,16 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/db/database.dart';
 import '../../core/models/finding.dart';
 import '../../core/services/scan_engine.dart';
-import '../../core/services/scan_repository.dart';
 import '../../core/services/providers.dart';
 import '../../core/services/risk_scorer.dart';
-import '../../core/services/scheduler_service.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 
 /// Holds the current in-memory scan results (updated after each scan run).
-final _currentFindingsProvider =
-    StateProvider<List<Finding>>((ref) => []);
+final _currentFindingsProvider = StateProvider<List<Finding>>((ref) => []);
 
 /// Reads the latest persisted findings from the DB on cold start.
 final _latestFindingsRecordsProvider =
@@ -59,11 +56,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             .where((f) => f.status == 'open' || f.status == 'recurred')
             .fold(100, (score, f) {
           switch (f.severity) {
-            case 'critical': return score - 25;
-            case 'high': return score - 10;
-            case 'medium': return score - 5;
-            case 'low': return score - 1;
-            default: return score;
+            case 'critical':
+              return score - 25;
+            case 'high':
+              return score - 10;
+            case 'medium':
+              return score - 5;
+            case 'low':
+              return score - 1;
+            default:
+              return score;
           }
         }).clamp(0, 100);
       });
@@ -87,11 +89,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 .where((f) => f.status == 'open' || f.status == 'recurred')
                 .fold(100, (score, f) {
               switch (f.severity) {
-                case 'critical': return score - 25;
-                case 'high': return score - 10;
-                case 'medium': return score - 5;
-                case 'low': return score - 1;
-                default: return score;
+                case 'critical':
+                  return score - 25;
+                case 'high':
+                  return score - 10;
+                case 'medium':
+                  return score - 5;
+                case 'low':
+                  return score - 1;
+                default:
+                  return score;
               }
             }).clamp(0, 100);
           });
@@ -250,7 +257,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           children: [
             Icon(Icons.verified_user,
                 size: 64,
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.3)),
             const SizedBox(height: 16),
             const Text('No findings detected.',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
@@ -330,8 +340,10 @@ class _ScoreTrendSparkline extends StatelessWidget {
         Text('Last ${scores.length} scans',
             style: TextStyle(
                 fontSize: 11,
-                color:
-                    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5))),
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.5))),
         const SizedBox(height: 4),
         SizedBox(
           height: 32,
@@ -371,8 +383,7 @@ class _SparklinePainter extends CustomPainter {
 
     // Dot at latest value
     final lastX = size.width;
-    final lastY = size.height -
-        ((scores.last - min) / range * size.height);
+    final lastY = size.height - ((scores.last - min) / range * size.height);
     canvas.drawCircle(Offset(lastX, lastY), 4, Paint()..color = color);
   }
 
@@ -392,8 +403,7 @@ class _FindingCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         leading: Container(
           width: 44,
           height: 44,
@@ -452,8 +462,8 @@ class _SeverityPill extends StatelessWidget {
       ),
       child: Text(
         severity.toUpperCase(),
-        style: TextStyle(
-            color: color, fontSize: 10, fontWeight: FontWeight.bold),
+        style:
+            TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
       ),
     );
   }

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/db/database.dart';
 import '../../core/services/providers.dart';
-import '../../core/services/scan_repository.dart';
 import 'export_dialog.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
@@ -52,8 +50,8 @@ class ScanHistoryScreen extends ConsumerWidget {
                           .withValues(alpha: 0.25)),
                   const SizedBox(height: 16),
                   const Text('No scan history yet.',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w600)),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
                   Text('Run a scan from the dashboard to get started.',
                       style: TextStyle(
@@ -106,8 +104,7 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
             borderRadius: BorderRadius.circular(16),
             onTap: () => setState(() => _expanded = !_expanded),
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Row(
                 children: [
                   // Score badge
@@ -117,8 +114,8 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: scoreColor.withValues(alpha: 0.15),
-                      border:
-                          Border.all(color: scoreColor.withValues(alpha: 0.5), width: 2),
+                      border: Border.all(
+                          color: scoreColor.withValues(alpha: 0.5), width: 2),
                     ),
                     child: Center(
                       child: Text(
@@ -165,8 +162,7 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
                   IconButton(
                     icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
                     tooltip: 'Export PDF',
-                    onPressed: () =>
-                        showExportDialog(context, ref, scan),
+                    onPressed: () => showExportDialog(context, ref, scan),
                   ),
                   Icon(
                     _expanded
@@ -225,9 +221,8 @@ class _FindingsExpansion extends ConsumerWidget {
 
         const order = ['critical', 'high', 'medium', 'low', 'info'];
         final sorted = List<FindingRecord>.from(findings)
-          ..sort((a, b) => order
-              .indexOf(a.severity)
-              .compareTo(order.indexOf(b.severity)));
+          ..sort((a, b) =>
+              order.indexOf(a.severity).compareTo(order.indexOf(b.severity)));
 
         return Column(
           children: [
@@ -256,10 +251,18 @@ class _SeveritySummaryRow extends StatelessWidget {
     int critical = 0, high = 0, medium = 0, low = 0;
     for (final f in findings) {
       switch (f.severity) {
-        case 'critical': critical++; break;
-        case 'high': high++; break;
-        case 'medium': medium++; break;
-        case 'low': low++; break;
+        case 'critical':
+          critical++;
+          break;
+        case 'high':
+          high++;
+          break;
+        case 'medium':
+          medium++;
+          break;
+        case 'low':
+          low++;
+          break;
       }
     }
 
@@ -313,18 +316,18 @@ class _HistoryFindingTile extends StatelessWidget {
 
     Widget? statusBadge;
     if (finding.status == 'suppressed') {
-      statusBadge = _StatusBadge(label: 'Suppressed', color: Colors.grey);
+      statusBadge = const _StatusBadge(label: 'Suppressed', color: Colors.grey);
     } else if (finding.status == 'resolved') {
       statusBadge =
-          _StatusBadge(label: 'Resolved', color: const Color(0xFF4CAF50));
+          const _StatusBadge(label: 'Resolved', color: Color(0xFF4CAF50));
     } else if (finding.status == 'recurred') {
-      statusBadge = _StatusBadge(label: 'Recurred', color: Colors.deepOrange);
+      statusBadge =
+          const _StatusBadge(label: 'Recurred', color: Colors.deepOrange);
     }
 
     return ListTile(
       dense: true,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       leading: Icon(icon, color: color, size: 18),
       title: Text(finding.title,
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),

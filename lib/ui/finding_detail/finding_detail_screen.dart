@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/finding.dart';
 import '../../core/services/providers.dart';
-import 'apparmor_detail_screen.dart';
 import 'remediation_confirmation_sheet.dart';
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -15,16 +14,10 @@ class FindingDetailScreen extends ConsumerStatefulWidget {
   const FindingDetailScreen({super.key, required this.finding});
 
   /// Routes the user to the correct detail screen for a given finding.
-  /// AppArmor-specific findings open the guided wizard; all others use
-  /// the generic detail screen.
   static Widget forFinding(Finding finding) {
-    if (finding.domain == 'AppArmor' &&
-        (finding.findingKey == 'apparmor_disabled' ||
-            finding.findingKey == 'apparmor_not_installed')) {
-      return AppArmorDetailScreen(finding: finding);
-    }
     return FindingDetailScreen(finding: finding);
   }
+
 
   @override
   ConsumerState<FindingDetailScreen> createState() =>
@@ -45,8 +38,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
   /// reflects any previous resolution even before the next full scan.
   Future<void> _loadPersistedStatus() async {
     final repo = ref.read(scanRepositoryProvider);
-    final record =
-        await repo.latestRecordForKey(widget.finding.findingKey);
+    final record = await repo.latestRecordForKey(widget.finding.findingKey);
     if (record != null && mounted) {
       setState(() => _status = record.status);
     }
@@ -56,8 +48,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
 
   Future<void> _markResolved() async {
     final repo = ref.read(scanRepositoryProvider);
-    final record =
-        await repo.latestRecordForKey(widget.finding.findingKey);
+    final record = await repo.latestRecordForKey(widget.finding.findingKey);
     if (record == null) {
       _showSnack('Finding not yet in database. Run a scan first.');
       return;
@@ -78,8 +69,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
     if (reason == null) return; // user cancelled
 
     final repo = ref.read(scanRepositoryProvider);
-    final record =
-        await repo.latestRecordForKey(widget.finding.findingKey);
+    final record = await repo.latestRecordForKey(widget.finding.findingKey);
     if (record == null) {
       _showSnack('Finding not yet in database. Run a scan first.');
       return;
@@ -93,13 +83,13 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
     );
 
     setState(() => _status = 'suppressed');
-    if (mounted) _showSnack('Finding suppressed. It will reappear if detected again.');
+    if (mounted)
+      _showSnack('Finding suppressed. It will reappear if detected again.');
   }
 
   Future<void> _reopen() async {
     final repo = ref.read(scanRepositoryProvider);
-    final record =
-        await repo.latestRecordForKey(widget.finding.findingKey);
+    final record = await repo.latestRecordForKey(widget.finding.findingKey);
     if (record == null) return;
 
     await repo.updateFindingStatus(
@@ -113,8 +103,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
   }
 
   void _showSnack(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<String?> _showSuppressDialog() async {
@@ -150,8 +139,9 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
               onPressed: () => Navigator.of(ctx).pop(null),
               child: const Text('Cancel')),
           FilledButton(
-              onPressed: () => Navigator.of(ctx)
-                  .pop(controller.text.isEmpty ? 'No reason given' : controller.text),
+              onPressed: () => Navigator.of(ctx).pop(controller.text.isEmpty
+                  ? 'No reason given'
+                  : controller.text),
               child: const Text('Suppress')),
         ],
       ),
@@ -163,8 +153,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final finding = widget.finding;
-    final isActionable =
-        _status == 'open' || _status == 'recurred';
+    final isActionable = _status == 'open' || _status == 'recurred';
     final isSuppressed = _status == 'suppressed';
     final isResolved = _status == 'resolved';
 
@@ -191,8 +180,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
               children: [
                 _SeverityBadge(finding.severity),
                 const SizedBox(width: 10),
-                if (_status != 'open')
-                  _StatusBadge(status: _status),
+                if (_status != 'open') _StatusBadge(status: _status),
               ],
             ),
             const SizedBox(height: 12),
@@ -201,25 +189,24 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
 
             // ── Description ───────────────────────────────────────────
             const SizedBox(height: 24),
-            _SectionHeader('Description'),
+            const _SectionHeader('Description'),
             const SizedBox(height: 8),
             Text(finding.description,
                 style: Theme.of(context).textTheme.bodyLarge),
 
             // ── Why it matters ────────────────────────────────────────
             const SizedBox(height: 24),
-            _SectionHeader('Why it matters'),
+            const _SectionHeader('Why it matters'),
             const SizedBox(height: 8),
             Text(
-              finding.whyItMatters ??
-                  'No additional context provided.',
+              finding.whyItMatters ?? 'No additional context provided.',
               style: Theme.of(context).textTheme.bodyLarge,
             ),
 
             // ── Fix notes ─────────────────────────────────────────────
             if (finding.fixNotes != null) ...[
               const SizedBox(height: 24),
-              _SectionHeader('Recommended action'),
+              const _SectionHeader('Recommended action'),
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
@@ -244,20 +231,18 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
             // ── Raw evidence ──────────────────────────────────────────
             if (finding.rawEvidence != null) ...[
               const SizedBox(height: 24),
-              _SectionHeader('Evidence'),
+              const _SectionHeader('Evidence'),
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(finding.rawEvidence!,
-                    style: const TextStyle(
-                        fontFamily: 'monospace', fontSize: 12)),
+                    style:
+                        const TextStyle(fontFamily: 'monospace', fontSize: 12)),
               ),
             ],
 
@@ -308,8 +293,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.visibility_off_outlined,
-                          size: 18),
+                      icon: const Icon(Icons.visibility_off_outlined, size: 18),
                       label: const Text('Suppress'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.orange,
@@ -346,9 +330,11 @@ class _SectionHeader extends StatelessWidget {
   final String text;
   const _SectionHeader(this.text);
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700));
+  Widget build(BuildContext context) => Text(text,
+      style: Theme.of(context)
+          .textTheme
+          .titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700));
 }
 
 class _SeverityBadge extends StatelessWidget {
@@ -371,8 +357,8 @@ class _SeverityBadge extends StatelessWidget {
         border: Border.all(color: color),
       ),
       child: Text(severity.toUpperCase(),
-          style:
-              TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+          style: TextStyle(
+              color: color, fontWeight: FontWeight.bold, fontSize: 12)),
     );
   }
 }
@@ -397,8 +383,8 @@ class _StatusBadge extends StatelessWidget {
         border: Border.all(color: color),
       ),
       child: Text(label,
-          style:
-              TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+          style: TextStyle(
+              color: color, fontWeight: FontWeight.bold, fontSize: 12)),
     );
   }
 }

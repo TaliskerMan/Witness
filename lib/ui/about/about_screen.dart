@@ -26,7 +26,7 @@ class AboutScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _LogoImage(
+                    const _LogoImage(
                       asset: 'assets/witness.png',
                       size: 96,
                       label: 'Witness',
@@ -54,7 +54,7 @@ class AboutScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    _LogoImage(
+                    const _LogoImage(
                       asset: 'assets/noln.png',
                       size: 96,
                       label: 'Nordheim Online',
@@ -95,8 +95,7 @@ class AboutScreen extends StatelessWidget {
                     children: [
                       _CopyrightRow(
                         label: 'Witness',
-                        value:
-                            '© ${DateTime.now().year} Chuck Talk\n'
+                        value: '© ${DateTime.now().year} Chuck Talk\n'
                             'A Nordheim Online Product',
                       ),
                       const SizedBox(height: 12),
@@ -186,7 +185,8 @@ class AboutScreen extends StatelessWidget {
                   '© ${DateTime.now().year} Chuck Talk · Nordheim Online · '
                   'Released under AGPL-3.0',
                   style: TextStyle(
-                      fontSize: 11, color: cs.onSurface.withValues(alpha: 0.35)),
+                      fontSize: 11,
+                      color: cs.onSurface.withValues(alpha: 0.35)),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -224,7 +224,10 @@ class _LogoImage extends StatelessWidget {
               width: size,
               height: size,
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(Icons.image_not_supported_outlined,
@@ -241,8 +244,10 @@ class _LogoImage extends StatelessWidget {
           label,
           style: TextStyle(
               fontSize: 11,
-              color:
-                  Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45)),
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.45)),
         ),
       ],
     );
@@ -307,8 +312,8 @@ class _CopyrightRow extends StatelessWidget {
                   color: cs.onSurface.withValues(alpha: 0.45))),
         ),
         Expanded(
-          child: Text(value,
-              style: const TextStyle(fontSize: 13, height: 1.45)),
+          child:
+              Text(value, style: const TextStyle(fontSize: 13, height: 1.45)),
         ),
       ],
     );

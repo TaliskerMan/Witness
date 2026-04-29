@@ -8,7 +8,6 @@ import 'package:printing/printing.dart';
 import '../../core/db/database.dart';
 import '../../core/services/providers.dart';
 import '../../core/services/report_service.dart';
-import '../../core/services/scan_repository.dart';
 
 /// Shows the PDF export dialog for a given scan.
 ///
@@ -112,8 +111,8 @@ class _ExportSheetState extends State<_ExportSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Export PDF Report',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold)),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   Text(dateStr,
                       style: TextStyle(
                           fontSize: 12,
@@ -141,12 +140,13 @@ class _ExportSheetState extends State<_ExportSheet> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Include raw evidence'),
-            subtitle: const Text(
-                'Appends the raw command output for each finding. '
-                'Useful for technical audits; omit for executive reports.'),
+            subtitle:
+                const Text('Appends the raw command output for each finding. '
+                    'Useful for technical audits; omit for executive reports.'),
             value: _includeEvidence,
-            onChanged:
-                _generating ? null : (v) => setState(() => _includeEvidence = v),
+            onChanged: _generating
+                ? null
+                : (v) => setState(() => _includeEvidence = v),
           ),
           const SizedBox(height: 16),
 
@@ -169,13 +169,11 @@ class _ExportSheetState extends State<_ExportSheet> {
               decoration: BoxDecoration(
                 color: Colors.green.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border:
-                    Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle,
-                      color: Colors.green, size: 18),
+                  const Icon(Icons.check_circle, color: Colors.green, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -202,8 +200,7 @@ class _ExportSheetState extends State<_ExportSheet> {
                         child: CircularProgressIndicator(
                             color: Colors.white, strokeWidth: 2))
                     : const Icon(Icons.picture_as_pdf),
-                label:
-                    Text(_generating ? 'Generating…' : 'Generate PDF'),
+                label: Text(_generating ? 'Generating…' : 'Generate PDF'),
                 onPressed: _generating ? null : _generate,
               ),
             )
@@ -258,9 +255,7 @@ class _ScoreBadge extends StatelessWidget {
       child: Center(
         child: Text('$score',
             style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.bold,
-                fontSize: 16)),
+                color: color, fontWeight: FontWeight.bold, fontSize: 16)),
       ),
     );
   }

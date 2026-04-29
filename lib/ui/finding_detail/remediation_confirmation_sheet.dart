@@ -8,10 +8,12 @@ class RemediationConfirmationSheet extends StatefulWidget {
   const RemediationConfirmationSheet({super.key, required this.finding});
 
   @override
-  State<RemediationConfirmationSheet> createState() => _RemediationConfirmationSheetState();
+  State<RemediationConfirmationSheet> createState() =>
+      _RemediationConfirmationSheetState();
 }
 
-class _RemediationConfirmationSheetState extends State<RemediationConfirmationSheet> {
+class _RemediationConfirmationSheetState
+    extends State<RemediationConfirmationSheet> {
   bool _understandRisk = false;
   bool _isFixing = false;
 
@@ -21,28 +23,27 @@ class _RemediationConfirmationSheetState extends State<RemediationConfirmationSh
     });
 
     if (widget.finding.fixCommand != null) {
-      // H-01 / H-02: Split the static fix command into executable + argument
-      // list.  fixCommand values are compile-time constants defined in each
-      // scan module — they never contain user-supplied data.
-      final parts = widget.finding.fixCommand!.trim().split(RegExp(r'\s+'));
-      final executable = parts.first;
-      final arguments = parts.skip(1).toList();
+      // H-01 / H-02: fixCommand values are compile-time constants defined in each
+      // scan module. We execute them via sh -c because they contain shell syntax
+      // like && and redirections. This is safe because they never contain user-supplied data.
+      final executable = '/bin/sh';
+      final arguments = ['-c', widget.finding.fixCommand!];
 
-      final result =
-          await ProcessRunner.runPrivileged(executable, arguments);
+      final result = await ProcessRunner.runPrivileged(executable, arguments);
 
       if (!mounted) return;
 
       if (result.isSuccess) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text(
-                  'Remediation applied successfully. Please re-scan.')),
+              content:
+                  Text('Remediation applied successfully. Please re-scan.')),
         );
         context.pop(true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to apply fix: \${result.stderr}')),
+          SnackBar(
+              content: Text('Failed to apply fix: ${result.stderr}')),
         );
         setState(() {
           _isFixing = false;
@@ -59,9 +60,14 @@ class _RemediationConfirmationSheetState extends State<RemediationConfirmationSh
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Confirm Remediation', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.redAccent)),
+          Text('Confirm Remediation',
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(color: Colors.redAccent)),
           const SizedBox(height: 16),
-          const Text('You are about to execute the following command with elevated privileges (if required):',
+          const Text(
+            'You are about to execute the following command with elevated privileges (if required):',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
@@ -73,30 +79,32 @@ class _RemediationConfirmationSheetState extends State<RemediationConfirmationSh
             ),
             child: Text(
               widget.finding.fixCommand ?? 'No command available',
-              style: const TextStyle(fontFamily: 'monospace', color: Colors.greenAccent),
+              style: const TextStyle(
+                  fontFamily: 'monospace', color: Colors.greenAccent),
             ),
           ),
           const SizedBox(height: 16),
           if (widget.finding.fixNotes != null) ...[
-             Container(
-               padding: const EdgeInsets.all(12),
-               decoration: BoxDecoration(
-                 color: Colors.orange.withValues(alpha: 0.1),
-                 border: Border.all(color: Colors.orange),
-                 borderRadius: BorderRadius.circular(8),
-               ),
-               child: Row(
-                 children: [
-                   const Icon(Icons.warning, color: Colors.orange),
-                   const SizedBox(width: 8),
-                   Expanded(child: Text(widget.finding.fixNotes!)),
-                 ],
-               ),
-             ),
-             const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.1),
+                border: Border.all(color: Colors.orange),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning, color: Colors.orange),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(widget.finding.fixNotes!)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
           ],
           CheckboxListTile(
-            title: const Text('I understand the risks of modifying system configuration and have tested my alternative access.'),
+            title: const Text(
+                'I understand the risks of modifying system configuration and have tested my alternative access.'),
             value: _understandRisk,
             activeColor: Colors.redAccent,
             onChanged: (val) {
@@ -115,9 +123,17 @@ class _RemediationConfirmationSheetState extends State<RemediationConfirmationSh
               ),
               const SizedBox(width: 16),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                    foregroundColor: Colors.white),
                 onPressed: (_understandRisk && !_isFixing) ? _applyFix : null,
-                child: _isFixing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Text('Apply Fix'),
+                child: _isFixing
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            color: Colors.white, strokeWidth: 2))
+                    : const Text('Apply Fix'),
               ),
             ],
           )

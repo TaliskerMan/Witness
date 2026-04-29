@@ -23,10 +23,10 @@ class ProcessResultModel {
 /// ## Security contract (H-01 / H-02)
 /// - [run] takes a validated argument *list*; arguments are never shell-interpolated.
 /// - [runPrivileged] wraps a *static*, compile-time-fixed argument list with
-///   `pkexec`.  The argument list is built by callers from constant strings only;
+///   `pkexec`. The argument list is built by callers from constant strings only;
 ///   user-supplied data must never appear here.
-/// - No `sh -c` shell expansion is used anywhere.  If you need shell features
-///   (pipes, redirects) use explicit chained [Process.run] calls instead.
+/// - Executing via `/bin/sh -c` is only permitted when the shell command string
+///   is a fully static, trusted constant that contains no user input.
 class ProcessRunner {
   // ── Unprivileged execution ─────────────────────────────────────────────────
 
@@ -69,7 +69,7 @@ class ProcessRunner {
   ) async {
     try {
       // pkexec <executable> [arguments…]
-      // Arguments are an explicit OS-level list — no sh -c, no expansion.
+      // For shell execution of static commands, executable may be /bin/sh.
       final result =
           await Process.run('pkexec', [executable, ...arguments]);
       return ProcessResultModel(

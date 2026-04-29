@@ -29,7 +29,8 @@ class LegalScreen extends StatelessWidget {
                           color: cs.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                              color: cs.primary.withValues(alpha: 0.3), width: 1.5),
+                              color: cs.primary.withValues(alpha: 0.3),
+                              width: 1.5),
                         ),
                         child: Icon(Icons.gavel, color: cs.primary, size: 32),
                       ),
@@ -76,10 +77,9 @@ class LegalScreen extends StatelessWidget {
                 const SizedBox(height: 24),
 
                 // ── Preamble note ─────────────────────────────────────────
-                _LegalSection(
+                const _LegalSection(
                   title: 'Preamble',
-                  body:
-                      'The GNU Affero General Public License is a free, '
+                  body: 'The GNU Affero General Public License is a free, '
                       'copyleft license for software and other kinds of works, '
                       'specifically designed to ensure cooperation with the '
                       'community in the case of network server software.\n\n'
@@ -106,10 +106,10 @@ class LegalScreen extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 // ── Key permissions ───────────────────────────────────────
-                _LegalSection(
+                const _LegalSection(
                   title: 'Key Permissions',
                   child: Column(
-                    children: const [
+                    children: [
                       _PermissionRow(
                         icon: Icons.check_circle_outline,
                         color: Color(0xFF4CAF50),
@@ -141,10 +141,10 @@ class LegalScreen extends StatelessWidget {
 
                 const SizedBox(height: 20),
 
-                _LegalSection(
+                const _LegalSection(
                   title: 'Conditions',
                   child: Column(
-                    children: const [
+                    children: [
                       _PermissionRow(
                         icon: Icons.info_outline,
                         color: Color(0xFFFB8C00),
@@ -181,10 +181,10 @@ class LegalScreen extends StatelessWidget {
 
                 const SizedBox(height: 20),
 
-                _LegalSection(
+                const _LegalSection(
                   title: 'Limitations',
                   child: Column(
-                    children: const [
+                    children: [
                       _PermissionRow(
                         icon: Icons.block_outlined,
                         color: Colors.red,
@@ -204,10 +204,9 @@ class LegalScreen extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 // ── Full preamble / terms reference ───────────────────────
-                _LegalSection(
+                const _LegalSection(
                   title: 'Terms and Conditions',
-                  body:
-                      '0. DEFINITIONS\n\n'
+                  body: '0. DEFINITIONS\n\n'
                       '"The Program" refers to any copyrightable work licensed under '
                       'this License. Each licensee is addressed as "you".\n\n'
                       '1. SOURCE CODE\n\n'

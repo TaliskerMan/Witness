@@ -72,7 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               padding: const EdgeInsets.all(24),
               children: [
                 // ── Scheduled Scans ─────────────────────────────────────
-                _SectionHeader('Scheduled Scans'),
+                const _SectionHeader('Scheduled Scans'),
                 const SizedBox(height: 12),
                 Card(
                   child: Column(
@@ -82,8 +82,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         subtitle: const Text(
                             'Run a scan automatically when Witness opens, if one is due.'),
                         value: s.enabled,
-                        onChanged: (v) =>
-                            _save(s.copyWith(enabled: v)),
+                        onChanged: (v) => _save(s.copyWith(enabled: v)),
                       ),
                       const Divider(height: 1),
                       Padding(
@@ -96,8 +95,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodyLarge
-                                    ?.copyWith(
-                                        fontWeight: FontWeight.w600)),
+                                    ?.copyWith(fontWeight: FontWeight.w600)),
                             const SizedBox(height: 12),
                             _IntervalSelector(
                               currentHours: s.intervalHours,
@@ -115,8 +113,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           leading: const Icon(Icons.access_time, size: 18),
                           title: const Text('Last scheduled scan'),
                           trailing: Text(
-                            DateFormat('dd MMM HH:mm')
-                                .format(s.lastScanAt!),
+                            DateFormat('dd MMM HH:mm').format(s.lastScanAt!),
                             style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -133,7 +130,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 28),
 
                 // ── About ────────────────────────────────────────────────
-                _SectionHeader('About'),
+                const _SectionHeader('About'),
                 const SizedBox(height: 12),
                 Card(
                   child: Column(
@@ -141,8 +138,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ListTile(
                         leading: const Icon(Icons.security),
                         title: const Text('Witness'),
-                        subtitle: const Text(
-                            'Linux Security Review Application'),
+                        subtitle:
+                            const Text('Linux Security Review Application'),
                         trailing: Text('v1.0.0',
                             style: TextStyle(
                                 color: Theme.of(context)
@@ -151,12 +148,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     .withValues(alpha: 0.5))),
                       ),
                       const Divider(height: 1),
-                      ListTile(
+                      const ListTile(
                         dense: true,
-                        leading:
-                            const Icon(Icons.shield_outlined, size: 18),
-                        title: const Text('First, Do No Harm'),
-                        subtitle: const Text(
+                        leading: Icon(Icons.shield_outlined, size: 18),
+                        title: Text('First, Do No Harm'),
+                        subtitle: Text(
                             'Witness never auto-applies changes without your review.'),
                       ),
                       const Divider(height: 1),
