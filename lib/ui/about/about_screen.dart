@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// About screen for Witness — Chuck Talk / Nordheim Online branding,
 /// AGPL v3 badge, and a link to the full Legal screen.
@@ -75,10 +76,18 @@ class AboutScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         color: cs.onSurface.withValues(alpha: 0.55))),
                 const SizedBox(height: 4),
-                Text('Version 1.0.0',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurface.withValues(alpha: 0.4))),
+                FutureBuilder<PackageInfo>(
+                  future: PackageInfo.fromPlatform(),
+                  builder: (context, snapshot) {
+                    final versionText = snapshot.hasData
+                        ? 'Version ${snapshot.data!.version}-${snapshot.data!.buildNumber}'
+                        : 'Version ...';
+                    return Text(versionText,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurface.withValues(alpha: 0.4)));
+                  },
+                ),
 
                 const SizedBox(height: 32),
 
