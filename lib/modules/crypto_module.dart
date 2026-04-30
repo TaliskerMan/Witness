@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../core/models/finding.dart';
+import '../helpers/process_runner.dart';
 import 'scan_module.dart';
 
 class CryptoModule extends ScanModule {
@@ -22,7 +23,7 @@ class CryptoModule extends ScanModule {
     final hostKeyFile = File('/etc/ssh/ssh_host_rsa_key');
     if (await hostKeyFile.exists()) {
       try {
-        final result = await Process.run('ssh-keygen', ['-l', '-f', hostKeyFile.path]);
+        final result = await ProcessRunner.runPrivileged('ssh-keygen', ['-l', '-f', hostKeyFile.path]);
         if (result.exitCode == 0) {
           final output = result.stdout.toString().trim();
           // Output format typically: "2048 SHA256:.... root@hostname (RSA)"
