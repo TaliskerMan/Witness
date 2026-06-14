@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits Linux kernel network parameters (sysctl variables).
 class SysctlModule extends ScanModule {
   @override
   String get domain => 'Sysctl';

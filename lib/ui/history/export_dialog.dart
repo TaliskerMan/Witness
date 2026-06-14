@@ -32,6 +32,7 @@ Future<void> showExportDialog(
 
 // ── Bottom sheet ──────────────────────────────────────────────────────────────
 
+/// Internal widget rendering the bottom sheet to configure and execute PDF report export.
 class _ExportSheet extends StatefulWidget {
   final ScanRecord scan;
   final WidgetRef ref;
@@ -231,6 +232,7 @@ class _ExportSheetState extends State<_ExportSheet> {
   }
 }
 
+/// Internal widget rendering a styled circular score indicator.
 class _ScoreBadge extends StatelessWidget {
   final int score;
   const _ScoreBadge({required this.score});

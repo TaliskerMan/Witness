@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits Uncomplicated Firewall (UFW) configuration and status.
 class UfwModule extends ScanModule {
   @override
   String get domain => 'UFW';

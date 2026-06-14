@@ -2,11 +2,13 @@ import 'dart:io';
 
 // ── Result model ──────────────────────────────────────────────────────────────
 
+/// Model representing the output and outcome of a process execution.
 class ProcessResultModel {
   final int exitCode;
   final String stdout;
   final String stderr;
 
+  /// Creates a new [ProcessResultModel] instance.
   ProcessResultModel({
     required this.exitCode,
     required this.stdout,

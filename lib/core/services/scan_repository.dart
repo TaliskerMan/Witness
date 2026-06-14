@@ -9,9 +9,13 @@ import '../services/risk_scorer.dart';
 /// All database interaction for scans and findings is funnelled through
 /// this class.  [ScanEngine] and UI widgets must never touch [AppDatabase]
 /// directly.
+/// Repository routing all database transactions for system scans and findings.
+///
+/// Ensures scan results and history are correctly persisted and retrieved.
 class ScanRepository {
   final AppDatabase _db;
 
+  /// Creates a new [ScanRepository] with the given [AppDatabase].
   ScanRepository(this._db);
 
   // ── System info helpers ────────────────────────────────────────────────

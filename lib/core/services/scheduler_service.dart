@@ -14,6 +14,7 @@ class SchedulerService {
   final AppDatabase _db;
   final ScanRepository _repo;
 
+  /// Creates a new [SchedulerService] instance.
   SchedulerService(this._db, this._repo);
 
   // ── Persisted settings keys ────────────────────────────────────────────
@@ -113,17 +114,20 @@ class SchedulerService {
 
 // ── Value object ──────────────────────────────────────────────────────────────
 
+/// Value object containing user configuration for the background scheduler.
 class SchedulerSettings {
   final bool enabled;
   final int intervalHours;
   final DateTime? lastScanAt;
 
+  /// Creates a new [SchedulerSettings] instance.
   const SchedulerSettings({
     required this.enabled,
     required this.intervalHours,
     this.lastScanAt,
   });
 
+  /// Creates a copy of this [SchedulerSettings] with the given fields replaced by the new values.
   SchedulerSettings copyWith({
     bool? enabled,
     int? intervalHours,

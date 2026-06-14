@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits system packages, pending updates, and automatic upgrades setup.
 class PackagesModule extends ScanModule {
   @override
   String get domain => 'Packages';

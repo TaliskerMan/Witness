@@ -22,6 +22,9 @@ final _findingsForScanProvider =
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
+/// Consumer widget rendering the Scan History timeline screen.
+///
+/// Displays a list of all past scans stored in the database.
 class ScanHistoryScreen extends ConsumerWidget {
   const ScanHistoryScreen({super.key});
 
@@ -77,6 +80,7 @@ class ScanHistoryScreen extends ConsumerWidget {
 
 // ── Scan card with expandable findings ───────────────────────────────────────
 
+/// Expandable card widget representing a single past scan record.
 class _ScanHistoryCard extends ConsumerStatefulWidget {
   final ScanRecord scan;
   const _ScanHistoryCard({required this.scan});
@@ -193,6 +197,7 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
   }
 }
 
+/// Expanded sub-list loading and showing all findings belonging to a specific scan.
 class _FindingsExpansion extends ConsumerWidget {
   final int scanId;
   const _FindingsExpansion({required this.scanId});
@@ -242,6 +247,7 @@ class _FindingsExpansion extends ConsumerWidget {
   }
 }
 
+/// Row widget showing aggregated severity count metrics for an expanded scan history card.
 class _SeveritySummaryRow extends StatelessWidget {
   final List<FindingRecord> findings;
   const _SeveritySummaryRow({required this.findings});
@@ -278,6 +284,7 @@ class _SeveritySummaryRow extends StatelessWidget {
   }
 }
 
+/// A simple label and count display component for a specific severity category.
 class _SevCount extends StatelessWidget {
   final String label;
   final int count;
@@ -306,6 +313,7 @@ class _SevCount extends StatelessWidget {
   }
 }
 
+/// Tile displaying a single finding row inside the expanded scan card.
 class _HistoryFindingTile extends StatelessWidget {
   final FindingRecord finding;
   const _HistoryFindingTile({required this.finding});
@@ -344,6 +352,7 @@ class _HistoryFindingTile extends StatelessWidget {
       };
 }
 
+/// Styled status badge showing whether a historic finding is suppressed, resolved, or recurred.
 class _StatusBadge extends StatelessWidget {
   final String label;
   final Color color;

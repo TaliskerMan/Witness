@@ -15,6 +15,9 @@ final _settingsProvider =
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
+/// Consumer widget rendering the Settings screen of the application.
+///
+/// Allows user configurations of auto-scan triggers and scan recurrence intervals.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -184,6 +187,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
+/// Internal widget rendering a themed section divider title in settings page list views.
 class _SectionHeader extends StatelessWidget {
   final String text;
   const _SectionHeader(this.text);
@@ -198,6 +202,7 @@ class _SectionHeader extends StatelessWidget {
       );
 }
 
+/// A widget rendering selection chips to configure the background scheduler time interval.
 class _IntervalSelector extends StatelessWidget {
   final int currentHours;
   final bool enabled;

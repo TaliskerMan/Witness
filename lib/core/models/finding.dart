@@ -1,3 +1,6 @@
+/// A standard model representing a specific security finding.
+///
+/// It aggregates properties detailing the vulnerability, severity, remediation, and status.
 class Finding {
   final int? id;
   final int? scanId;
@@ -13,6 +16,7 @@ class Finding {
   final String status;
   final DateTime createdAt;
 
+  /// Creates a new [Finding] instance.
   Finding({
     this.id,
     this.scanId,
@@ -29,6 +33,7 @@ class Finding {
     required this.createdAt,
   });
 
+  /// Creates a copy of this [Finding] with the given fields replaced by the new values.
   Finding copyWith({
     int? id,
     int? scanId,

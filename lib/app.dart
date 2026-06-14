@@ -9,6 +9,10 @@ import 'ui/history/scan_history_screen.dart';
 import 'ui/settings/settings_screen.dart';
 import 'core/models/finding.dart';
 
+/// Root widget of the Witness security auditing application.
+///
+/// It configures the global router using GoRouter, defines the application routes,
+/// and applies custom light and dark Material 3 themes.
 class WitnessApp extends ConsumerWidget {
   const WitnessApp({super.key});
 

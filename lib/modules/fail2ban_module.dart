@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits Fail2Ban installation status and SSH jail configurations.
 class Fail2banModule extends ScanModule {
   @override
   String get domain => 'Fail2Ban';

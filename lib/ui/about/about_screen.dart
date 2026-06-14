@@ -210,6 +210,7 @@ class AboutScreen extends StatelessWidget {
 
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
+/// Internal widget rendering a styled, rounded image container for branding logos.
 class _LogoImage extends StatelessWidget {
   final String asset;
   final double size;
@@ -263,6 +264,7 @@ class _LogoImage extends StatelessWidget {
   }
 }
 
+/// A generic information card displaying an icon, title, and detailed child content.
 class _InfoCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -301,6 +303,7 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
+/// A row containing key-value pairs formatted for metadata displays.
 class _CopyrightRow extends StatelessWidget {
   final String label;
   final String value;
@@ -329,6 +332,7 @@ class _CopyrightRow extends StatelessWidget {
   }
 }
 
+/// A styled badge rendering the AGPL-3.0 license identifier text.
 class _LicenseBadge extends StatelessWidget {
   final bool isDark;
   const _LicenseBadge({required this.isDark});

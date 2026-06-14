@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits file permissions and ownership on critical system files (/etc/shadow, /etc/passwd).
 class FilePermissionsModule extends ScanModule {
   @override
   String get domain => 'File Perms';

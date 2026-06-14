@@ -3,6 +3,7 @@ import '../../core/models/finding.dart';
 import '../../helpers/process_runner.dart';
 import 'package:go_router/go_router.dart';
 
+/// A stateful bottom sheet widget that prompts the user to acknowledge risks before applying a fix.
 class RemediationConfirmationSheet extends StatefulWidget {
   final Finding finding;
   const RemediationConfirmationSheet({super.key, required this.finding});
@@ -26,7 +27,7 @@ class _RemediationConfirmationSheetState
       // H-01 / H-02: fixCommand values are compile-time constants defined in each
       // scan module. We execute them via sh -c because they contain shell syntax
       // like && and redirections. This is safe because they never contain user-supplied data.
-      final executable = '/bin/sh';
+      const executable = '/bin/sh';
       final arguments = ['-c', widget.finding.fixCommand!];
 
       final result = await ProcessRunner.runPrivileged(executable, arguments);

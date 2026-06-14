@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 part 'database.g.dart';
 
 @DataClassName('ScanRecord')
+/// Represents a record of a system scan execution.
 class Scans extends Table {
   IntColumn get id => integer().autoIncrement()();
   DateTimeColumn get startedAt => dateTime()();
@@ -20,6 +21,7 @@ class Scans extends Table {
 }
 
 @DataClassName('FindingRecord')
+/// Represents a security vulnerability or misconfiguration found during a scan.
 class Findings extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get scanId => integer().references(Scans, #id)();
@@ -37,6 +39,7 @@ class Findings extends Table {
 }
 
 @DataClassName('RemediationLogRecord')
+/// Records the details and results of guided remediation actions taken on a finding.
 class RemediationLog extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get findingId => integer().references(Findings, #id)();
@@ -49,6 +52,7 @@ class RemediationLog extends Table {
 }
 
 @DataClassName('SnapshotRecord')
+/// Stores raw state metadata for specific domains for auditing/historical comparisons.
 class Snapshots extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get scanId => integer().references(Scans, #id)();
@@ -58,6 +62,7 @@ class Snapshots extends Table {
 }
 
 @DataClassName('SettingRecord')
+/// Stores application configuration parameters as key-value pairs.
 class Settings extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -68,6 +73,7 @@ class Settings extends Table {
 }
 
 @DriftDatabase(tables: [Scans, Findings, RemediationLog, Snapshots, Settings])
+/// Drift-backed database manager exposing entities and handling local SQLite persistence.
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
@@ -75,6 +81,10 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => 1;
 }
 
+/// Establishes a connection to the SQLite database.
+///
+/// Ensures the database is stored in a secure location and applies
+/// correct POSIX permissions (0600) on the file level.
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationSupportDirectory();

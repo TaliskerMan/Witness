@@ -1,6 +1,9 @@
 import '../models/finding.dart';
 
+/// Evaluator that computes the overall security rating of the scanned machine.
 class RiskScorer {
+  /// Calculates a 0-100 score from a list of findings, subtracting points based
+  /// on finding severity (critical, high, medium, low).
   static int calculateScore(List<Finding> findings) {
     int baseScore = 100;
     

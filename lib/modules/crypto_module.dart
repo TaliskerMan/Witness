@@ -4,6 +4,7 @@ import '../core/models/finding.dart';
 import '../helpers/process_runner.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits system cryptographic security, specifically host SSH key bit length.
 class CryptoModule extends ScanModule {
   @override
   String get domain => 'Crypto';

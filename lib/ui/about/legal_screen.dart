@@ -276,6 +276,7 @@ class LegalScreen extends StatelessWidget {
 
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
+/// Internal widget rendering a distinct section containing license text or bullet points.
 class _LegalSection extends StatelessWidget {
   final String title;
   final String? body;
@@ -326,6 +327,7 @@ class _LegalSection extends StatelessWidget {
   }
 }
 
+/// Internal widget representing a single license permission, condition, or limitation row.
 class _PermissionRow extends StatelessWidget {
   final IconData icon;
   final Color color;

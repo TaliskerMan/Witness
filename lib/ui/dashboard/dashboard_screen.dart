@@ -10,8 +10,6 @@ import '../../core/services/risk_scorer.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 
-/// Holds the current in-memory scan results (updated after each scan run).
-final _currentFindingsProvider = StateProvider<List<Finding>>((ref) => []);
 
 /// Reads the latest persisted findings from the DB on cold start.
 final _latestFindingsRecordsProvider =
@@ -26,6 +24,10 @@ final _scoreTrendProvider = FutureProvider<List<int>>((ref) async {
 
 // ── Widget ────────────────────────────────────────────────────────────────────
 
+/// Stateful consumer widget rendering the main dashboard GUI of Witness.
+///
+/// Displays the overall security health score, score sparkline, and listing
+/// of active security findings with details.
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -292,6 +294,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
+/// Internal widget showing a styled security score band badge (e.g., Excellent, Good, Fair, At Risk).
 class _ScoreBand extends StatelessWidget {
   final int score;
   const _ScoreBand({required this.score});
@@ -328,6 +331,7 @@ class _ScoreBand extends StatelessWidget {
 }
 
 /// Simple custom-painted sparkline — no external chart dependency needed.
+/// Sparkline widget visualizing security scores trend over the last 7 scans.
 class _ScoreTrendSparkline extends StatelessWidget {
   final List<int> scores;
   final Color color;
@@ -355,6 +359,7 @@ class _ScoreTrendSparkline extends StatelessWidget {
   }
 }
 
+/// Custom painter to draw the score trend sparkline graph.
 class _SparklinePainter extends CustomPainter {
   final List<int> scores;
   final Color color;
@@ -392,6 +397,7 @@ class _SparklinePainter extends CustomPainter {
       old.scores != scores || old.color != color;
 }
 
+/// A styled card widget representing a single security finding in the list.
 class _FindingCard extends StatelessWidget {
   final Finding finding;
   const _FindingCard({required this.finding});
@@ -446,6 +452,7 @@ class _FindingCard extends StatelessWidget {
       };
 }
 
+/// A styled badge pill highlighting the finding severity level.
 class _SeverityPill extends StatelessWidget {
   final String severity;
   final Color color;

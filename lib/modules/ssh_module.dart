@@ -3,6 +3,7 @@ import 'dart:io';
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that audits OpenSSH daemon configuration settings.
 class SshModule extends ScanModule {
   @override
   String get domain => 'SSH';

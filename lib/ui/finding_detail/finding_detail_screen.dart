@@ -8,6 +8,10 @@ import 'remediation_confirmation_sheet.dart';
 // Route factory
 // ──────────────────────────────────────────────────────────────────────────────
 
+/// Consumer widget rendering the details page for a specific security finding.
+///
+/// Surfaces plain-English risk explanations, command remediation notes,
+/// and options to mark resolved, suppress, or apply a fix.
 class FindingDetailScreen extends ConsumerStatefulWidget {
   final Finding finding;
 
@@ -83,8 +87,9 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
     );
 
     setState(() => _status = 'suppressed');
-    if (mounted)
+    if (mounted) {
       _showSnack('Finding suppressed. It will reappear if detected again.');
+    }
   }
 
   Future<void> _reopen() async {
@@ -199,7 +204,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
             const _SectionHeader('Why it matters'),
             const SizedBox(height: 8),
             Text(
-              finding.whyItMatters ?? 'No additional context provided.',
+              finding.whyItMatters.isEmpty ? 'No additional context provided.' : finding.whyItMatters,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
 
@@ -260,6 +265,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () async {
+                    final navigator = Navigator.of(context);
                     final fixed = await showModalBottomSheet<bool>(
                       context: context,
                       isScrollControlled: true,
@@ -269,7 +275,9 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
 
                     if (fixed == true) {
                       await _markResolved();
-                      if (mounted) Navigator.of(context).pop();
+                      if (mounted) {
+                        navigator.pop();
+                      }
                     }
                   },
                 ),
@@ -326,6 +334,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
 
 // ── Helper widgets ────────────────────────────────────────────────────────────
 
+/// Internal widget rendering a bold header title for detail screen sections.
 class _SectionHeader extends StatelessWidget {
   final String text;
   const _SectionHeader(this.text);
@@ -337,6 +346,7 @@ class _SectionHeader extends StatelessWidget {
           ?.copyWith(fontWeight: FontWeight.w700));
 }
 
+/// Styled badge rendering the finding's severity level.
 class _SeverityBadge extends StatelessWidget {
   final String severity;
   const _SeverityBadge(this.severity);
@@ -363,6 +373,7 @@ class _SeverityBadge extends StatelessWidget {
   }
 }
 
+/// Styled badge rendering the finding's current lifecycle status (e.g. resolved, suppressed, recurred).
 class _StatusBadge extends StatelessWidget {
   final String status;
   const _StatusBadge({required this.status});

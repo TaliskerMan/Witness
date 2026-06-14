@@ -32,6 +32,7 @@ class ReportService {
 
   // ── Public ────────────────────────────────────────────────────────────────
 
+  /// Generates the PDF security audit report file and writes it to disk.
   Future<File> generate({
     required ScanRecord scan,
     required List<FindingRecord> findings,
@@ -431,6 +432,7 @@ class ReportService {
 
 // ── Internal helper ───────────────────────────────────────────────────────────
 
+/// Internal value object containing aggregate count metrics grouped by severity levels.
 class _SeverityCounts {
   final int critical;
   final int high;
@@ -438,6 +440,7 @@ class _SeverityCounts {
   final int low;
   final int info;
 
+  /// Creates a new constant [_SeverityCounts] instance.
   const _SeverityCounts(
       {required this.critical,
       required this.high,
@@ -445,6 +448,7 @@ class _SeverityCounts {
       required this.low,
       required this.info});
 
+  /// Compiles severity counts from a raw list of [FindingRecord] objects.
   factory _SeverityCounts.from(List<FindingRecord> findings) {
     int c = 0, h = 0, m = 0, l = 0, i = 0;
     for (final f in findings) {

@@ -1,5 +1,6 @@
 import '../core/models/finding.dart';
 
+/// Base class defining the contract for all security auditing scan modules.
 abstract class ScanModule {
   /// Short identifier matching the domain column in findings table.
   String get domain;

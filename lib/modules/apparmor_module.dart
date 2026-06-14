@@ -1,6 +1,7 @@
 import '../core/models/finding.dart';
 import 'scan_module.dart';
 
+/// Scan module that displays informational safety notices regarding AppArmor usage.
 class ApparmorModule extends ScanModule {
   @override
   String get domain => 'AppArmor';
