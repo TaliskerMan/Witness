@@ -40,8 +40,20 @@ class CryptoModule extends ScanModule {
                 description: 'The SSH RSA host key is $bitLength bits long. Modern standards recommend at least 3072 bits.',
                 whyItMatters: 'Shorter key lengths are increasingly vulnerable to cryptographic attacks as computing power increases.',
                 rawEvidence: output,
-                fixCommand: 'rm -f /etc/ssh/ssh_host_rsa_key /etc/ssh/ssh_host_rsa_key.pub && ssh-keygen -t rsa -b 4096 -f /etc/ssh/ssh_host_rsa_key -N "" && systemctl restart sshd',
-                fixNotes: 'WARNING: Regenerating the host key will cause connecting clients to see a "REMOTE HOST IDENTIFICATION HAS CHANGED" (strict host key checking) error. They will need to remove the old key from their known_hosts file before reconnecting.',
+                // Intentionally NOT a one-click fix. Regenerating the host key
+                // changes the server's identity: every existing client gets a
+                // "REMOTE HOST IDENTIFICATION HAS CHANGED" / possible-MITM error
+                // and must clear known_hosts, and an admin connected over SSH can
+                // be locked out. This is advisory-only with manual steps.
+                fixNotes: 'Manual action recommended — this is deliberately NOT automated. '
+                    'Regenerating the SSH host key changes the server\'s identity, so EVERY existing client '
+                    'will see a "REMOTE HOST IDENTIFICATION HAS CHANGED" warning and must remove the old key '
+                    'from their ~/.ssh/known_hosts before reconnecting. If you are connected over SSH, you may '
+                    'be disconnected. When you are ready, on the server run:\n\n'
+                    '  sudo rm /etc/ssh/ssh_host_rsa_key /etc/ssh/ssh_host_rsa_key.pub\n'
+                    '  sudo ssh-keygen -t rsa -b 4096 -f /etc/ssh/ssh_host_rsa_key -N ""\n'
+                    '  sudo systemctl restart ssh\n\n'
+                    'Then notify your users so they can re-trust the new key.',
                 createdAt: now,
               ));
             }

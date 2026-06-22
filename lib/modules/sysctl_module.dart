@@ -48,8 +48,8 @@ class SysctlModule extends ScanModule {
         description: 'Reverse path filtering (rp_filter) is disabled for IPv4.',
         whyItMatters: 'Enabling reverse path filtering helps prevent IP spoofing attacks by dropping packets with un-routable source addresses.',
         rawEvidence: 'net.ipv4.conf.all.rp_filter = 0',
-        fixCommand: 'echo "net.ipv4.conf.all.rp_filter=1" > /etc/sysctl.d/99-witness-security.conf && sysctl --system',
-        fixNotes: 'This sets strict reverse path filtering in a drop-in configuration file and reloads sysctl.',
+        fixCommand: 'echo "net.ipv4.conf.all.rp_filter=1" > /etc/sysctl.d/99-witness-rp-filter.conf && sysctl --system',
+        fixNotes: 'This sets strict reverse path filtering in its own drop-in file (99-witness-rp-filter.conf) and reloads sysctl.',
         createdAt: now,
       ));
     }
@@ -64,8 +64,8 @@ class SysctlModule extends ScanModule {
         description: 'The system accepts IPv4 packets with source routing options.',
         whyItMatters: 'Source routing can be used to bypass network routing tables and security controls.',
         rawEvidence: 'net.ipv4.conf.all.accept_source_route = 1',
-        fixCommand: 'echo "net.ipv4.conf.all.accept_source_route=0" > /etc/sysctl.d/99-witness-security.conf && sysctl --system',
-        fixNotes: 'This disables source routing in a drop-in configuration file and reloads sysctl.',
+        fixCommand: 'echo "net.ipv4.conf.all.accept_source_route=0" > /etc/sysctl.d/99-witness-source-route.conf && sysctl --system',
+        fixNotes: 'This disables source routing in its own drop-in file (99-witness-source-route.conf) and reloads sysctl.',
         createdAt: now,
       ));
     }
@@ -80,8 +80,8 @@ class SysctlModule extends ScanModule {
         description: 'The system responds to ICMP echo requests sent to broadcast addresses.',
         whyItMatters: 'Responding to broadcast ICMP requests can be used in Smurf attacks to amplify denial-of-service (DoS) attacks.',
         rawEvidence: 'net.ipv4.icmp_echo_ignore_broadcasts = 0',
-        fixCommand: 'echo "net.ipv4.icmp_echo_ignore_broadcasts=1" > /etc/sysctl.d/99-witness-security.conf && sysctl --system',
-        fixNotes: 'This configures the system to ignore ICMP broadcast requests and reloads sysctl.',
+        fixCommand: 'echo "net.ipv4.icmp_echo_ignore_broadcasts=1" > /etc/sysctl.d/99-witness-icmp-broadcast.conf && sysctl --system',
+        fixNotes: 'This configures the system to ignore ICMP broadcast requests in its own drop-in file (99-witness-icmp-broadcast.conf) and reloads sysctl.',
         createdAt: now,
       ));
     }

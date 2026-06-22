@@ -106,8 +106,8 @@ class Fail2banModule extends ScanModule {
           description: 'The fail2ban sshd jail permits more than 3 failed login attempts before banning.',
           whyItMatters: 'Allowing many failed attempts gives attackers more chances to brute-force passwords.',
           rawEvidence: maxRetry != null ? 'maxretry = $maxRetry' : 'maxretry not found in parsed config',
-          fixCommand: 'mkdir -p /etc/fail2ban && grep -q "\\[sshd\\]" /etc/fail2ban/jail.local 2>/dev/null || printf "[sshd]\\nenabled = true\\n" >> /etc/fail2ban/jail.local && sed -i -e "/^\\[sshd\\]/!b" -e ":a" -e "n" -e "/^\\[/!ba" -e "i maxretry = 3" /etc/fail2ban/jail.local && systemctl restart fail2ban',
-          fixNotes: 'This uses a simple approach to append or modify maxretry in jail.local. Ensure your jail.local structure is compatible.',
+          fixCommand: 'mkdir -p /etc/fail2ban/jail.d && printf "[sshd]\\nenabled = true\\nmaxretry = 3\\n" > /etc/fail2ban/jail.d/witness-sshd-maxretry.conf && systemctl restart fail2ban',
+          fixNotes: 'Writes a dedicated, idempotent drop-in (jail.d/witness-sshd-maxretry.conf) rather than editing the shared jail.local in place, so re-applying is always safe and your existing config is untouched.',
           createdAt: now,
         ));
       }
@@ -122,8 +122,8 @@ class Fail2banModule extends ScanModule {
           description: 'The fail2ban sshd jail bans attackers for less than 1 hour (3600 seconds).',
           whyItMatters: 'Short ban times allow attackers to resume brute-forcing relatively quickly.',
           rawEvidence: banTimeSeconds != null ? 'bantime = $banTimeSeconds seconds' : 'bantime not found in parsed config',
-          fixCommand: 'mkdir -p /etc/fail2ban && grep -q "\\[sshd\\]" /etc/fail2ban/jail.local 2>/dev/null || printf "[sshd]\\nenabled = true\\n" >> /etc/fail2ban/jail.local && sed -i -e "/^\\[sshd\\]/!b" -e ":a" -e "n" -e "/^\\[/!ba" -e "i bantime = 1h" /etc/fail2ban/jail.local && systemctl restart fail2ban',
-          fixNotes: 'This uses a simple approach to append or modify bantime in jail.local. Ensure your jail.local structure is compatible.',
+          fixCommand: 'mkdir -p /etc/fail2ban/jail.d && printf "[sshd]\\nenabled = true\\nbantime = 1h\\n" > /etc/fail2ban/jail.d/witness-sshd-bantime.conf && systemctl restart fail2ban',
+          fixNotes: 'Writes a dedicated, idempotent drop-in (jail.d/witness-sshd-bantime.conf) rather than editing the shared jail.local in place, so re-applying is always safe and your existing config is untouched.',
           createdAt: now,
         ));
       }

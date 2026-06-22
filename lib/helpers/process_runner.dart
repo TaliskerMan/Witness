@@ -29,6 +29,19 @@ class ProcessResultModel {
 ///   user-supplied data must never appear here.
 /// - Executing via `/bin/sh -c` is only permitted when the shell command string
 ///   is a fully static, trusted constant that contains no user input.
+///
+/// ## ROOT-TRUST INVARIANT (read before adding any `fixCommand`)
+/// A finding's `fixCommand` is persisted to the SQLite database
+/// (`~/.local/share/witness/witness.db`) and later read back and executed as
+/// **root** via `pkexec /bin/sh -c <fixCommand>`. The database is therefore in
+/// the root trust path.
+///
+/// Every `fixCommand` MUST be a **static, compile-time-constant string**. It must
+/// NEVER interpolate scanned/observed data — a filename, a config value, a parsed
+/// field, anything `$`-interpolated. The moment a module does
+/// `fixCommand: 'rm -f $somePath'`, a poisoned/edited DB row becomes a root RCE.
+/// This invariant is enforced by `test/fix_command_invariant_test.dart`, which
+/// fails the build if any module's `fixCommand` literal contains interpolation.
 class ProcessRunner {
   // ── Unprivileged execution ─────────────────────────────────────────────────
 

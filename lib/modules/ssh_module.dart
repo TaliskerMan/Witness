@@ -65,7 +65,9 @@ class SshModule extends ScanModule {
           description: 'The SSH daemon is currently configured to allow direct root logins.',
           whyItMatters: 'Allowing direct root login increases the risk of brute-force attacks succeeding against the most privileged account on the system.',
           rawEvidence: 'PermitRootLogin is not explicitly set to "no" in $sshConfigPath',
-          fixCommand: 'sed -i -E "s/^#?PermitRootLogin.*/PermitRootLogin no/" $sshConfigPath && systemctl restart sshd',
+          // fixCommand MUST be a static literal (executed as root) — inline the
+          // path rather than interpolating, even though sshConfigPath is const.
+          fixCommand: 'sed -i -E "s/^#?PermitRootLogin.*/PermitRootLogin no/" /etc/ssh/sshd_config && systemctl restart sshd',
           fixNotes: 'This will modify $sshConfigPath directly and restart the SSH service. Ensure you have another way to access the machine (e.g. standard user with sudo).',
           createdAt: now,
         ));
@@ -80,7 +82,7 @@ class SshModule extends ScanModule {
           description: 'The SSH daemon allows users to authenticate using passwords instead of key-based authentication.',
           whyItMatters: 'Passwords are much easier to brute-force or leak than cryptographic keys.',
           rawEvidence: 'PasswordAuthentication is not explicitly set to "no" in $sshConfigPath',
-          fixCommand: 'sed -i -E "s/^#?PasswordAuthentication.*/PasswordAuthentication no/" $sshConfigPath && systemctl restart sshd',
+          fixCommand: 'sed -i -E "s/^#?PasswordAuthentication.*/PasswordAuthentication no/" /etc/ssh/sshd_config && systemctl restart sshd',
           fixNotes: 'Ensure you have set up SSH keys for your user before applying this fix, or you will be locked out.',
           createdAt: now,
         ));
@@ -95,7 +97,7 @@ class SshModule extends ScanModule {
           description: 'The SSH daemon is not explicitly configured to reject empty passwords.',
           whyItMatters: 'Accounts without passwords could be accessed remotely if this is enabled.',
           rawEvidence: 'PermitEmptyPasswords is not explicitly set to "no" in $sshConfigPath',
-          fixCommand: 'sed -i -E "s/^#?PermitEmptyPasswords.*/PermitEmptyPasswords no/" $sshConfigPath && systemctl restart sshd',
+          fixCommand: 'sed -i -E "s/^#?PermitEmptyPasswords.*/PermitEmptyPasswords no/" /etc/ssh/sshd_config && systemctl restart sshd',
           fixNotes: 'This is generally safe to apply.',
           createdAt: now,
         ));

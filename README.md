@@ -35,7 +35,8 @@ Witness ships with 8 built-in scan modules, each performing **read-only** checks
 | **Fail2Ban** | Fail2Ban installation and active jail configuration |
 | **File Permissions** | World-writable files, unsafe `$PATH` entries, `/tmp` permissions |
 | **Packages** | Unattended security upgrades, pending package updates |
-| **Crypto** | System RNG quality, entropy pool health |
+| **Crypto** | SSH host-key strength (flags RSA keys below 3072 bits) |
+| **AppArmor** | AppArmor availability and enforcement status |
 
 ### 📊 Risk Scoring
 
