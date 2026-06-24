@@ -1,92 +1,99 @@
 #!/usr/bin/env bash
-# Holf Release Builder for Linux
-# SPDX-License-Identifier: GPL-3.0-or-later
+# Witness Release Builder for Linux
+# Enforces packaging standards and GPG signing
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Auto-increment version/build number
+python3 "/Users/charlestalk/AntiGravity/workflow-tools/increment_build.py" "${SCRIPT_DIR:-.}"
+
 cd "${SCRIPT_DIR}"
 
-if [ -f pubspec.yaml ]; then
-    CURRENT_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+if [ -f witness_app/pubspec.yaml ]; then
+    CURRENT_VERSION=$(grep '^version:' witness_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
     VERSION="${CURRENT_VERSION%+*}"
     BUILD_SUFFIX="${CURRENT_VERSION#*+}"
 else
-    echo "pubspec.yaml not found!"
+    echo "witness_app/pubspec.yaml not found!"
     exit 1
 fi
-PKG_NAME="holf"
+PKG_NAME="witness"
 FLUTTER="flutter"
 ARTIFACTS="${SCRIPT_DIR}/packaging/linux_build/artifacts"
-BUILD_DIR="${SCRIPT_DIR}/build/linux/x64/release/bundle"
+BUILD_DIR="${SCRIPT_DIR}/witness_app/build/linux/x64/release/bundle"
 DEB_ROOT="${SCRIPT_DIR}/packaging/linux_build/deb_pkg"
 
-echo "==> Holf Linux Release Builder v${VERSION}"
+echo "==> Witness Linux Release Builder v${VERSION}"
 mkdir -p "${ARTIFACTS}"
 
 echo "==> Building Flutter Linux release..."
-cd "${SCRIPT_DIR}"
+cd "${SCRIPT_DIR}/witness_app"
 "${FLUTTER}" build linux --release
 
 echo "==> Preparing DEB package structure..."
 rm -rf "${DEB_ROOT}"
 mkdir -p "${DEB_ROOT}/DEBIAN"
 mkdir -p "${DEB_ROOT}/usr/bin"
-mkdir -p "${DEB_ROOT}/usr/lib/holf"
+mkdir -p "${DEB_ROOT}/usr/lib/witness"
 mkdir -p "${DEB_ROOT}/usr/share/applications"
 mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps"
-mkdir -p "${DEB_ROOT}/usr/share/doc/holf"
+mkdir -p "${DEB_ROOT}/usr/share/doc/witness"
 
 echo "==> Copying build artifacts..."
 # Copy the main binary
-cp "${BUILD_DIR}/holf" "${DEB_ROOT}/usr/lib/holf/holf"
+cp "${BUILD_DIR}/witness_app" "${DEB_ROOT}/usr/lib/witness/witness"
 # Copy shared data (Flutter libs and data dir)
-cp -r "${BUILD_DIR}/lib/." "${DEB_ROOT}/usr/lib/holf/lib/"
-cp -r "${BUILD_DIR}/data/." "${DEB_ROOT}/usr/lib/holf/data/"
+cp -r "${BUILD_DIR}/lib/." "${DEB_ROOT}/usr/lib/witness/lib/"
+cp -r "${BUILD_DIR}/data/." "${DEB_ROOT}/usr/lib/witness/data/"
 
-# Wrapper script
-cat > "${DEB_ROOT}/usr/bin/holf" << 'WRAPPER'
+# Copy Python backend script
+cp "${SCRIPT_DIR}/Witness.py" "${DEB_ROOT}/usr/lib/witness/Witness.py"
+chmod +x "${DEB_ROOT}/usr/lib/witness/Witness.py"
+
+# Wrapper script (so /usr/bin/witness works)
+cat > "${DEB_ROOT}/usr/bin/witness" << 'WRAPPER'
 #!/bin/bash
-exec /usr/lib/holf/holf "$@"
+exec /usr/lib/witness/witness "$@"
 WRAPPER
-chmod +x "${DEB_ROOT}/usr/bin/holf"
+chmod +x "${DEB_ROOT}/usr/bin/witness"
 
 # Desktop file
-cat > "${DEB_ROOT}/usr/share/applications/holf.desktop" << 'DESKTOP'
+cat > "${DEB_ROOT}/usr/share/applications/witness.desktop" << 'DESKTOP'
 [Desktop Entry]
-Name=Holf
-Comment=Nordheim Secure Vault
-Exec=/usr/bin/holf
-Icon=holf
+Name=Witness
+Comment=Workstation Security Dashboard
+Exec=/usr/bin/witness
+Icon=witness
 Terminal=false
 Type=Application
-Categories=Security;
-StartupWMClass=com.nordheim.holf
+Categories=Security;System;
+StartupWMClass=witness_app
 DESKTOP
+
+# Icon
+if [ -f "${SCRIPT_DIR}/assets/witness.png" ]; then
+    cp "${SCRIPT_DIR}/assets/witness.png" \
+       "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/witness.png"
+fi
 
 # Copyright
 if [ -f "${SCRIPT_DIR}/LICENSE" ]; then
-    cp "${SCRIPT_DIR}/LICENSE" "${DEB_ROOT}/usr/share/doc/holf/copyright"
-fi
-
-# Icon
-if [ -f "${SCRIPT_DIR}/data/Holf.png" ]; then
-    cp "${SCRIPT_DIR}/data/Holf.png" \
-       "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/holf.png"
+    cp "${SCRIPT_DIR}/LICENSE" "${DEB_ROOT}/usr/share/doc/witness/copyright"
 fi
 
 echo "==> Generating DEBIAN/control file..."
 INSTALLED_SIZE=$(du -sk "${DEB_ROOT}" | awk '{print $1}')
 cat > "${DEB_ROOT}/DEBIAN/control" << CONTROL
-Package: holf
+Package: witness
 Version: ${VERSION}-${BUILD_SUFFIX}
 Architecture: amd64
 Maintainer: Chuck Talk <chuck@nordheim.online>
 Priority: optional
 Installed-Size: ${INSTALLED_SIZE}
-Description: Nordheim Secure Vault
- Holf (formerly Skjaldborg) is a secure, offline-first vault application 
- using zero-knowledge encryption, Argon2id, and standard TOTP for 2FA.
+Description: Workstation Security Dashboard
+ Witness is an advanced, smart workstation checkup tool designed to provide
+ a healthy balance of robust security checks and realism for workstation protection.
 CONTROL
 
 echo "==> Building .deb package..."
