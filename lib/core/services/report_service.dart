@@ -144,7 +144,7 @@ class ReportService {
 
   // ── Summary box ───────────────────────────────────────────────────────────
 
-  pw.Widget _buildSummarySection(ScanRecord scan, _SeverityCounts c) {
+  pw.Widget _buildSummarySection(ScanRecord scan, _SeverityCounts counts) {
     final score = scan.score ?? 100;
     final scoreColor = score >= 90
         ? PdfColors.green
@@ -200,10 +200,10 @@ class ReportService {
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    _scorePill('Critical', c.critical, _critical),
-                    _scorePill('High', c.high, _high),
-                    _scorePill('Medium', c.medium, _medium),
-                    _scorePill('Low', c.low, _low),
+                    _scorePill('Critical', counts.critical, _critical),
+                    _scorePill('High', counts.high, _high),
+                    _scorePill('Medium', counts.medium, _medium),
+                    _scorePill('Low', counts.low, _low),
                   ],
                 ),
               ],
@@ -228,7 +228,7 @@ class ReportService {
 
   // ── Severity bar ──────────────────────────────────────────────────────────
 
-  pw.Widget _buildSeverityBar(_SeverityCounts c, int total) {
+  pw.Widget _buildSeverityBar(_SeverityCounts counts, int total) {
     if (total == 0) return pw.SizedBox.shrink();
 
     double frac(int n) => total > 0 ? n / total : 0;
@@ -244,25 +244,25 @@ class ReportService {
           verticalRadius: 4,
           child: pw.Row(
             children: [
-              if (c.critical > 0)
+              if (counts.critical > 0)
                 pw.Expanded(
-                    flex: (frac(c.critical) * 100).round(),
+                    flex: (frac(counts.critical) * 100).round(),
                     child: pw.Container(height: 12, color: _critical)),
-              if (c.high > 0)
+              if (counts.high > 0)
                 pw.Expanded(
-                    flex: (frac(c.high) * 100).round(),
+                    flex: (frac(counts.high) * 100).round(),
                     child: pw.Container(height: 12, color: _high)),
-              if (c.medium > 0)
+              if (counts.medium > 0)
                 pw.Expanded(
-                    flex: (frac(c.medium) * 100).round(),
+                    flex: (frac(counts.medium) * 100).round(),
                     child: pw.Container(height: 12, color: _medium)),
-              if (c.low > 0)
+              if (counts.low > 0)
                 pw.Expanded(
-                    flex: (frac(c.low) * 100).round(),
+                    flex: (frac(counts.low) * 100).round(),
                     child: pw.Container(height: 12, color: _low)),
-              if (c.info > 0)
+              if (counts.info > 0)
                 pw.Expanded(
-                    flex: (frac(c.info) * 100).round(),
+                    flex: (frac(counts.info) * 100).round(),
                     child: pw.Container(height: 12, color: _info)),
             ],
           ),
@@ -450,26 +450,26 @@ class _SeverityCounts {
 
   /// Compiles severity counts from a raw list of [FindingRecord] objects.
   factory _SeverityCounts.from(List<FindingRecord> findings) {
-    int c = 0, h = 0, m = 0, l = 0, i = 0;
+    int criticalCount = 0, highCount = 0, mediumCount = 0, lowCount = 0, infoCount = 0;
     for (final f in findings) {
       switch (f.severity) {
         case 'critical':
-          c++;
+          criticalCount++;
           break;
         case 'high':
-          h++;
+          highCount++;
           break;
         case 'medium':
-          m++;
+          mediumCount++;
           break;
         case 'low':
-          l++;
+          lowCount++;
           break;
         default:
-          i++;
+          infoCount++;
           break;
       }
     }
-    return _SeverityCounts(critical: c, high: h, medium: m, low: l, info: i);
+    return _SeverityCounts(critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount, info: infoCount);
   }
 }

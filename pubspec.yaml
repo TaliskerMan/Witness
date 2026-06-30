@@ -31,5 +31,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/witness.png
+    - assets/witnessprod.png
     - assets/noln.png

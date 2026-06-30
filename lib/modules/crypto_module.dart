@@ -70,13 +70,13 @@ class CryptoModule extends ScanModule {
             createdAt: now,
           ));
         }
-      } catch (e) {
+      } catch (error) {
          findings.add(Finding(
           domain: domain,
           severity: 'info',
           findingKey: 'crypto_check_error',
           title: 'Crypto check failed',
-          description: 'Failed to run ssh-keygen: $e',
+          description: 'Failed to run ssh-keygen: $error',
           whyItMatters: 'Cannot verify cryptographic strength.',
           createdAt: now,
         ));

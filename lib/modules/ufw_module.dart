@@ -49,13 +49,13 @@ class UfwModule extends ScanModule {
             break;
           }
         }
-      } catch (e) {
+      } catch (error) {
         findings.add(Finding(
           domain: domain,
           severity: 'info',
           findingKey: 'ufw_conf_read_error',
           title: 'Could not read UFW config',
-          description: 'Encountered an error reading /etc/ufw/ufw.conf: $e',
+          description: 'Encountered an error reading /etc/ufw/ufw.conf: $error',
           whyItMatters: 'Cannot assess UFW status without reading the configuration file.',
           createdAt: now,
         ));
@@ -93,13 +93,13 @@ class UfwModule extends ScanModule {
             }
           }
         }
-      } catch (e) {
+      } catch (error) {
          findings.add(Finding(
           domain: domain,
           severity: 'info',
           findingKey: 'ufw_default_read_error',
           title: 'Could not read UFW defaults',
-          description: 'Encountered an error reading /etc/default/ufw: $e',
+          description: 'Encountered an error reading /etc/default/ufw: $error',
           whyItMatters: 'Cannot assess UFW default policies.',
           createdAt: now,
         ));

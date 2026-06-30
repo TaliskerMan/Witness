@@ -48,28 +48,32 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _initLoad());
   }
 
+  num _calculateScore(Iterable<dynamic> findings) {
+    return findings
+        .where((f) => f.status == 'open' || f.status == 'recurred')
+        .fold<num>(100, (score, f) {
+      switch (f.severity) {
+        case 'critical':
+          return score - 25;
+        case 'high':
+          return score - 10;
+        case 'medium':
+          return score - 5;
+        case 'low':
+          return score - 1;
+        default:
+          return score;
+      }
+    }).clamp(0, 100);
+  }
+
   Future<void> _initLoad() async {
     // 1. Show persisted data immediately so the UI isn't blank.
     final repo = ref.read(scanRepositoryProvider);
     final persisted = await repo.latestFindings();
     if (persisted.isNotEmpty && mounted) {
       setState(() {
-        _score = persisted
-            .where((f) => f.status == 'open' || f.status == 'recurred')
-            .fold(100, (score, f) {
-          switch (f.severity) {
-            case 'critical':
-              return score - 25;
-            case 'high':
-              return score - 10;
-            case 'medium':
-              return score - 5;
-            case 'low':
-              return score - 1;
-            default:
-              return score;
-          }
-        }).clamp(0, 100);
+        _score = _calculateScore(persisted);
       });
     }
 
@@ -87,22 +91,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         final refreshed = await repo.latestFindings();
         if (mounted) {
           setState(() {
-            _score = refreshed
-                .where((f) => f.status == 'open' || f.status == 'recurred')
-                .fold(100, (score, f) {
-              switch (f.severity) {
-                case 'critical':
-                  return score - 25;
-                case 'high':
-                  return score - 10;
-                case 'medium':
-                  return score - 5;
-                case 'low':
-                  return score - 1;
-                default:
-                  return score;
-              }
-            }).clamp(0, 100);
+            _score = _calculateScore(refreshed);
           });
         }
       }
@@ -152,7 +141,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const Text('Witness'),
             const SizedBox(width: 8),
             Image.asset(
-              'assets/witness.png',
+              'assets/witnessprod.png',
               height: 28,
               width: 28,
               fit: BoxFit.contain,
@@ -287,7 +276,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: sorted.length,
-      itemBuilder: (context, i) => _FindingCard(finding: sorted[i]),
+      itemBuilder: (context, index) => _FindingCard(finding: sorted[index]),
     );
   }
 }
@@ -379,10 +368,10 @@ class _SparklinePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final path = Path();
-    for (var i = 0; i < scores.length; i++) {
-      final x = i / (scores.length - 1) * size.width;
-      final y = size.height - ((scores[i] - min) / range * size.height);
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    for (var index = 0; index < scores.length; index++) {
+      final xCoord = index / (scores.length - 1) * size.width;
+      final yCoord = size.height - ((scores[index] - min) / range * size.height);
+      index == 0 ? path.moveTo(xCoord, yCoord) : path.lineTo(xCoord, yCoord);
     }
     canvas.drawPath(path, paint);
 

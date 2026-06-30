@@ -128,13 +128,13 @@ class Fail2banModule extends ScanModule {
         ));
       }
 
-    } catch (e) {
+    } catch (error) {
       findings.add(Finding(
         domain: domain,
         severity: 'info',
         findingKey: 'fail2ban_read_error',
         title: 'Could not run fail2ban-client',
-        description: 'Encountered an error executing fail2ban-client: $e',
+        description: 'Encountered an error executing fail2ban-client: $error',
         whyItMatters: 'Cannot assess fail2ban configurations.',
         createdAt: now,
       ));

@@ -31,11 +31,11 @@ class WitnessService {
           'stderr': result.stderr.toString(),
         };
       }
-    } catch (e) {
+    } catch (error) {
       return {
         'status': 'error',
         'message': 'Failed to execute pkexec.',
-        'details': e.toString(),
+        'details': error.toString(),
       };
     }
   }
@@ -52,8 +52,8 @@ class WitnessService {
       } else {
         return {'status': 'error', 'message': result.stderr.toString()};
       }
-    } catch (e) {
-      return {'status': 'error', 'message': e.toString()};
+    } catch (error) {
+      return {'status': 'error', 'message': error.toString()};
     }
   }
 
@@ -75,7 +75,7 @@ class WitnessService {
         if (contents.isNotEmpty) {
           try {
             final decoded = jsonDecode(contents) as List;
-            allowlist = decoded.map((e) => e.toString()).toList();
+            allowlist = decoded.map((element) => element.toString()).toList();
           } catch (_) {}
         }
       }
@@ -86,7 +86,7 @@ class WitnessService {
       }
       
       return true; // Success! No pkexec required.
-    } catch (e) {
+    } catch (error) {
       return false;
     }
   }
@@ -109,7 +109,7 @@ class WitnessService {
 
       await csvFile.writeAsString(buffer.toString());
       return csvFile.path;
-    } catch (e) {
+    } catch (error) {
       return null;
     }
   }

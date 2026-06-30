@@ -62,8 +62,8 @@ class ProcessRunner {
         stdout: result.stdout.toString(),
         stderr: result.stderr.toString(),
       );
-    } catch (e) {
-      return ProcessResultModel(exitCode: -1, stdout: '', stderr: e.toString());
+    } catch (error) {
+      return ProcessResultModel(exitCode: -1, stdout: '', stderr: error.toString());
     }
   }
 
@@ -92,8 +92,8 @@ class ProcessRunner {
         stdout: result.stdout.toString(),
         stderr: result.stderr.toString(),
       );
-    } catch (e) {
-      return ProcessResultModel(exitCode: -1, stdout: '', stderr: e.toString());
+    } catch (error) {
+      return ProcessResultModel(exitCode: -1, stdout: '', stderr: error.toString());
     }
   }
 }

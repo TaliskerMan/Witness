@@ -150,6 +150,90 @@ class _DashboardViewState extends State<DashboardView> {
     });
   }
 
+  Widget _buildAnomalyCard(Map<String, dynamic> a, {bool showQuarantine = false, String acceptLabel = 'Accept & Ignore'}) {
+    final String pKey = a['process_key'] ?? '';
+    final String processName = a['process'] ?? '';
+    final String? kbContext = KnowledgeBase.getContext(processName);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withValues(alpha: 0.1),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('${a['type']} - $processName', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(a['details'], style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                if (kbContext != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.blueAccent.withValues(alpha: 0.15),
+                      border: Border.all(color: Colors.blueAccent.withValues(alpha: 0.4)),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline, color: Colors.lightBlueAccent, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(kbContext, style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 13, height: 1.3))),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (pKey.isNotEmpty && pKey != 'error')
+            Padding(
+              padding: const EdgeInsets.only(left: 12.0),
+              child: Column(
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: Colors.greenAccent),
+                    onPressed: () => _acceptAnomaly(pKey),
+                    icon: const Icon(Icons.check_circle_outline, size: 20),
+                    label: Text(acceptLabel),
+                  ),
+                  if (showQuarantine && a['pid'] != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.amber,
+                        side: const BorderSide(color: Colors.amber),
+                      ),
+                      onPressed: () => _isolateAnomaly(a['pid'], pKey),
+                      icon: const Icon(Icons.shield, size: 20),
+                      label: const Text('Quarantine'),
+                    ),
+                  ]
+                ],
+              ),
+            )
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportCsv() async {
     if (_scanResult == null) return;
     setState(() => _isLoading = true);
@@ -412,85 +496,7 @@ class _DashboardViewState extends State<DashboardView> {
             ...anomalies.map((a) {
               final String pKey = a['process_key'] ?? '';
               final String processName = a['process'] ?? '';
-              final String? kbContext = KnowledgeBase.getContext(processName);
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.1),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 20),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text('${a['type']} - $processName', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(a['details'], style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                          if (kbContext != null) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.blueAccent.withValues(alpha: 0.15),
-                                border: Border.all(color: Colors.blueAccent.withValues(alpha: 0.4)),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(Icons.info_outline, color: Colors.lightBlueAccent, size: 18),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: Text(kbContext, style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 13, height: 1.3))),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (pKey.isNotEmpty && pKey != 'error')
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12.0),
-                        child: Column(
-                          children: [
-                            TextButton.icon(
-                              style: TextButton.styleFrom(foregroundColor: Colors.greenAccent),
-                              onPressed: () => _acceptAnomaly(pKey),
-                              icon: const Icon(Icons.check_circle_outline, size: 20),
-                              label: const Text('Accept & Ignore'),
-                            ),
-                            if (a['pid'] != null) ...[
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.amber,
-                                  side: const BorderSide(color: Colors.amber),
-                                ),
-                                onPressed: () => _isolateAnomaly(a['pid'], pKey),
-                                icon: const Icon(Icons.shield, size: 20),
-                                label: const Text('Quarantine'),
-                              ),
-                            ]
-                          ],
-                        ),
-                      )
-                  ],
-                ),
-              );
+              return _buildAnomalyCard(a, showQuarantine: true, acceptLabel: 'Accept & Ignore');
             }),
           ] else if (!isNewBaseline) ...[
             const SizedBox(height: 16),
@@ -562,48 +568,7 @@ class _DashboardViewState extends State<DashboardView> {
             ...anomalies.map((a) {
               final String pKey = a['process_key'] ?? '';
               final String processName = a['process'] ?? '';
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.1),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 20),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text('${a['type']} - $processName', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(a['details'], style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    if (pKey.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12.0),
-                        child: TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.greenAccent),
-                          onPressed: () => _acceptAnomaly(pKey), // Shares allowlist logic
-                          icon: const Icon(Icons.check_circle_outline, size: 20),
-                          label: const Text('Accept Risk'),
-                        ),
-                      )
-                  ],
-                ),
-              );
+              return _buildAnomalyCard(a, acceptLabel: 'Accept Risk');
             }),
           ] else ...[
             const SizedBox(height: 16),

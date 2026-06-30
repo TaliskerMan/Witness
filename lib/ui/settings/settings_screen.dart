@@ -85,7 +85,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         subtitle: const Text(
                             'Run a scan automatically when Witness opens, if one is due.'),
                         value: s.enabled,
-                        onChanged: (v) => _save(s.copyWith(enabled: v)),
+                        onChanged: (value) => _save(s.copyWith(enabled: value)),
                       ),
                       const Divider(height: 1),
                       Padding(

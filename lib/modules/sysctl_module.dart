@@ -25,7 +25,7 @@ class SysctlModule extends ScanModule {
           return parts[1].trim();
         }
       }
-    } catch (e) {
+    } catch (error) {
       // Ignored, handled below
     }
     return null;

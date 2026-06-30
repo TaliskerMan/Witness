@@ -36,7 +36,7 @@ class PackagesModule extends ScanModule {
           createdAt: now,
         ));
       }
-    } catch (e) {
+    } catch (error) {
       // dpkg might fail if not an apt-based system, ignore or log
     }
 
@@ -65,7 +65,7 @@ class PackagesModule extends ScanModule {
           createdAt: now,
         ));
       }
-    } catch (e) {
+    } catch (error) {
       // apt not available
     }
 
@@ -88,7 +88,7 @@ class PackagesModule extends ScanModule {
             createdAt: now,
           ));
         }
-      } catch (e) {
+      } catch (error) {
         // snap error
       }
     }
@@ -112,7 +112,7 @@ class PackagesModule extends ScanModule {
             createdAt: now,
           ));
         }
-      } catch (e) {
+      } catch (error) {
         // flatpak error
       }
     }

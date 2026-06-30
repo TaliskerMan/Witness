@@ -103,13 +103,13 @@ class SshModule extends ScanModule {
         ));
       }
 
-    } catch (e) {
+    } catch (error) {
       findings.add(Finding(
         domain: domain,
         severity: 'info',
         findingKey: 'ssh_read_error',
         title: 'Could not read SSH config',
-        description: 'Encountered an error reading $sshConfigPath: $e',
+        description: 'Encountered an error reading $sshConfigPath: $error',
         whyItMatters: 'Cannot assess SSH security without reading the configuration file.',
         createdAt: DateTime.now(),
       ));

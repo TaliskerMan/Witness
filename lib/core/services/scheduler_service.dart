@@ -90,15 +90,15 @@ class SchedulerService {
   }
 
   Future<bool> _readBool(String key, {required bool defaultValue}) async {
-    final v = await _readString(key);
-    if (v == null) return defaultValue;
-    return v == 'true';
+    final value = await _readString(key);
+    if (value == null) return defaultValue;
+    return value == 'true';
   }
 
   Future<int> _readInt(String key, {required int defaultValue}) async {
-    final v = await _readString(key);
-    if (v == null) return defaultValue;
-    return int.tryParse(v) ?? defaultValue;
+    final value = await _readString(key);
+    if (value == null) return defaultValue;
+    return int.tryParse(value) ?? defaultValue;
   }
 
   Future<void> _writeString(String key, String value) async {

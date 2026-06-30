@@ -70,9 +70,9 @@ class _ExportSheetState extends State<_ExportSheet> {
         _outputFile = file;
         _generating = false;
       });
-    } catch (e) {
+    } catch (error) {
       setState(() {
-        _error = e.toString();
+        _error = error.toString();
         _generating = false;
       });
     }
@@ -147,7 +147,7 @@ class _ExportSheetState extends State<_ExportSheet> {
             value: _includeEvidence,
             onChanged: _generating
                 ? null
-                : (v) => setState(() => _includeEvidence = v),
+                : (value) => setState(() => _includeEvidence = value),
           ),
           const SizedBox(height: 16),
 

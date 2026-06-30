@@ -70,7 +70,7 @@ class ScanHistoryScreen extends ConsumerWidget {
           return ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: scans.length,
-            itemBuilder: (context, i) => _ScanHistoryCard(scan: scans[i]),
+            itemBuilder: (context, index) => _ScanHistoryCard(scan: scans[index]),
           );
         },
       ),
