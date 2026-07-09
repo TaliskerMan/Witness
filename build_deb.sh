@@ -23,20 +23,29 @@ PKG_NAME="witness"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-BUILD_DIR="${SCRIPT_DIR}/build/linux/x64/release/bundle"
+ARCH=$(dpkg --print-architecture)
+if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then
+    FLUTTER_ARCH="arm64"
+    ARCH="arm64"
+else
+    FLUTTER_ARCH="x64"
+    ARCH="amd64"
+fi
+
+BUILD_DIR="${SCRIPT_DIR}/build/linux/${FLUTTER_ARCH}/release/bundle"
 PACKAGING_ROOT="${SCRIPT_DIR}/packaging/linux_build"
 ARTIFACTS_DIR="${PACKAGING_ROOT}/artifacts"
 DEB_ROOT="${PACKAGING_ROOT}/deb_pkg"
 
 # ── Pre-flight checks ─────────────────────────────────────────────────────────
 echo "==> Pre-flight checks..."
-for cmd in flutter dpkg-deb gpg gh sha512sum; do
+for cmd in flutter dpkg-deb gpg sha512sum; do
     command -v "$cmd" >/dev/null 2>&1 \
         || { echo >&2 "  ERROR: '$cmd' not found. Please install it."; exit 1; }
 done
 
-if [ ! -f "${SCRIPT_DIR}/assets/witness.png" ]; then
-    echo >&2 "  ERROR: assets/witness.png not found. Cannot build icons."
+if [ ! -f "${SCRIPT_DIR}/assets/witnessprod.png" ]; then
+    echo >&2 "  ERROR: assets/witnessprod.png not found. Cannot build icons."
     exit 1
 fi
 
@@ -49,10 +58,6 @@ BUILD_NUM="${RAW_VERSION#*+}"        # build number     → e.g. 1
 NEW_BUILD_NUM=$((BUILD_NUM + 1))
 sed -i "s/^version: ${VERSION}+${BUILD_NUM}/version: ${VERSION}+${NEW_BUILD_NUM}/" pubspec.yaml
 
-# Commit the version bump
-git commit -m "chore: bump build number to ${NEW_BUILD_NUM}" pubspec.yaml || true
-git push origin main 2>/dev/null || echo "    Warning: failed to push version bump to origin"
-
 # Re-read version after update
 RAW_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
 VERSION="${RAW_VERSION%+*}"
@@ -64,6 +69,15 @@ echo "    Version  : ${VERSION}  (DEB: ${DEB_VERSION})"
 
 # ── Flutter build ─────────────────────────────────────────────────────────────
 echo "==> Building Flutter Linux release..."
+
+# Fix clang++ linker issue on some arm64/Linux environments
+if [ -d "/usr/lib/gcc/aarch64-linux-gnu/13" ]; then
+    export LIBRARY_PATH="/usr/lib/gcc/aarch64-linux-gnu/13:${LIBRARY_PATH:-}"
+fi
+if [ -d "/usr/include/c++/13" ]; then
+    export CPLUS_INCLUDE_PATH="/usr/include/c++/13:/usr/include/aarch64-linux-gnu/c++/13:${CPLUS_INCLUDE_PATH:-}"
+fi
+
 flutter build linux --release
 
 if [ ! -d "${BUILD_DIR}" ]; then
@@ -108,20 +122,20 @@ chmod 0755 "${DEB_ROOT}/usr/bin/${PKG_NAME}"
 # If ImageMagick's 'convert' is available we scale properly; otherwise we copy
 # the original at each size (still valid — GNOME will scale as needed).
 echo "==> Installing icons..."
-SRC_ICON="${SCRIPT_DIR}/assets/witness.png"
+SRC_ICON="${SCRIPT_DIR}/assets/witnessprod.png"
 
 if command -v convert >/dev/null 2>&1; then
     for SIZE in 48 128 256; do
         convert "${SRC_ICON}" \
             -resize "${SIZE}x${SIZE}" \
-            "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/${PKG_NAME}.png"
+            "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
         echo "    Created ${SIZE}x${SIZE} icon"
     done
 else
     echo "    ImageMagick not found — copying source PNG to all sizes (GNOME will scale)"
     for SIZE in 48 128 256; do
         cp "${SRC_ICON}" \
-           "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/${PKG_NAME}.png"
+           "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
     done
 fi
 
@@ -129,7 +143,7 @@ fi
 # StartupWMClass must match the Flutter window class so GNOME Shell can
 # associate running windows with the Dock launcher entry.
 echo "==> Writing .desktop entry..."
-cat > "${DEB_ROOT}/usr/share/applications/${PKG_NAME}.desktop" << DESKTOP
+cat > "${DEB_ROOT}/usr/share/applications/com.nordheim.witness.desktop" << DESKTOP
 [Desktop Entry]
 Version=${VERSION}
 Type=Application
@@ -137,7 +151,7 @@ Name=Witness
 GenericName=Linux Security Auditor
 Comment=Read-only Linux security review and hardening advisor
 Exec=/usr/bin/${PKG_NAME}
-Icon=${PKG_NAME}
+Icon=com.nordheim.witness
 Terminal=false
 Categories=System;Security;Utility;
 Keywords=security;audit;hardening;linux;
@@ -156,7 +170,7 @@ INSTALLED_SIZE=$(du -sk "${DEB_ROOT}" | awk '{print $1}')
 cat > "${DEB_ROOT}/DEBIAN/control" << CONTROL
 Package: ${PKG_NAME}
 Version: ${DEB_VERSION}
-Architecture: amd64
+Architecture: ${ARCH}
 Maintainer: ${DEBFULLNAME} <${DEBEMAIL}>
 Section: utils
 Priority: optional
@@ -203,7 +217,7 @@ chmod 0755 "${DEB_ROOT}/DEBIAN/postrm"
 
 # ── Build DEB ─────────────────────────────────────────────────────────────────
 echo "==> Building .deb package..."
-DEB_FILENAME="${PKG_NAME}_${DEB_VERSION}_amd64.deb"
+DEB_FILENAME="${PKG_NAME}_${DEB_VERSION}_${ARCH}.deb"
 DEB_FILE="${ARTIFACTS_DIR}/${DEB_FILENAME}"
 
 dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${DEB_FILE}"
@@ -239,68 +253,34 @@ else
     exit 1
 fi
 
-# ── GitHub release ────────────────────────────────────────────────────────────
-echo "==> Pushing GitHub release v${DEB_VERSION}..."
-git tag -a "v${DEB_VERSION}" -m "Witness v${DEB_VERSION} — Official Release" 2>/dev/null \
-    || echo "    Tag v${DEB_VERSION} already exists — skipping tag creation"
-git push origin "v${DEB_VERSION}" 2>/dev/null \
-    || echo "    Tag already pushed — continuing"
+# ── Deploy release locally ────────────────────────────────────────────────────
+RELEASE_DIR="/home/freecode/NOBuilds/Witness/v${DEB_VERSION}"
+echo "Deploying release to ${RELEASE_DIR}..."
+mkdir -p "${RELEASE_DIR}"
 
-SHA512_DIGEST=$(awk '{print $1}' "${DEB_FILE}.sha512")
+cp "${DEB_FILE}" "${RELEASE_DIR}/"
+cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
+cp "${DEB_FILE}.sha512" "${RELEASE_DIR}/"
+cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
 
-RELEASE_NOTES="## Witness v${DEB_VERSION} — Linux Security Auditor
-
-**Nordheim Online · Chuck Talk**
-Released under AGPL-3.0
-
----
-
-### Installation
-
-\`\`\`bash
-# 1. Import the signing key
-gpg --import chuck_pubkey.asc
-
-# 2. Verify the signature
-gpg --verify witness_${DEB_VERSION}_amd64.deb.asc witness_${DEB_VERSION}_amd64.deb
-
-# 3. Verify the checksum
-sha512sum -c witness_${DEB_VERSION}_amd64.deb.sha512
-
-# 4. Install
-sudo dpkg -i witness_${DEB_VERSION}_amd64.deb
-sudo apt-get install -f   # resolve any missing dependencies
-\`\`\`
-
----
-
-### SHA-512 Checksum
-\`\`\`
-${SHA512_DIGEST}  witness_${DEB_VERSION}_amd64.deb
-\`\`\`"
-
-RELEASE_ASSETS=(
-    "${DEB_FILE}"
-    "${DEB_FILE}.asc"
-    "${DEB_FILE}.sha512"
-    "${ARTIFACTS_DIR}/chuck_pubkey.asc"
-)
-
-# Check if a release already exists for this tag.
-# If it does, upload/overwrite assets rather than failing on a duplicate.
-if gh release view "v${DEB_VERSION}" >/dev/null 2>&1; then
-    echo "    Release v${DEB_VERSION} already exists — uploading/overwriting assets..."
-    gh release upload "v${DEB_VERSION}" \
-        "${RELEASE_ASSETS[@]}" \
-        --clobber
-    echo "    Assets updated on existing release v${DEB_VERSION}"
-else
-    gh release create "v${DEB_VERSION}" \
-        "${RELEASE_ASSETS[@]}" \
-        --title "Witness v${DEB_VERSION}" \
-        --notes "${RELEASE_NOTES}"
-    echo "    Release v${DEB_VERSION} created"
+if [ -f LICENSE ]; then
+    cp LICENSE "${RELEASE_DIR}/"
 fi
+if [ -f README.md ]; then
+    cp README.md "${RELEASE_DIR}/"
+fi
+
+# Generate source tarball
+tar --exclude="./.git" --exclude="./build" --exclude="./.dart_tool" --exclude="./packaging" -czf "${RELEASE_DIR}/witness_source.tar.gz" .
+
+# Copy icon and desktop entry locally for AppGrid/Dock verification
+for SIZE in 48 128 256; do
+    mkdir -p "/home/freecode/.local/share/icons/hicolor/${SIZE}x${SIZE}/apps"
+    cp "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png" \
+       "/home/freecode/.local/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
+done
+mkdir -p /home/freecode/.local/share/applications
+cp "${DEB_ROOT}/usr/share/applications/com.nordheim.witness.desktop" /home/freecode/.local/share/applications/com.nordheim.witness.desktop
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
@@ -310,6 +290,6 @@ echo "=================================================="
 echo "  DEB      : ${DEB_FILE}"
 echo "  Signature: ${DEB_FILE}.asc"
 echo "  Checksum : ${DEB_FILE}.sha512"
-echo "  Pubkey   : ${ARTIFACTS_DIR}/chuck_pubkey.asc"
-echo "  GitHub   : v${DEB_VERSION} release published"
+echo "  Pubkey   : ${RELEASE_DIR}/pubkey.asc"
+echo "  Deploy   : ${RELEASE_DIR}"
 echo "=================================================="

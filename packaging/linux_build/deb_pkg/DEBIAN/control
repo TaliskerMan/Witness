@@ -1,0 +1,17 @@
+Package: witness
+Version: 1.0.0-11
+Architecture: arm64
+Maintainer: Chuck Talk <chuck@nordheim.online>
+Section: utils
+Priority: optional
+Installed-Size: 33416
+Depends: libgtk-3-0 (>= 3.22), libglib2.0-0, libc6, libsqlite3-0
+Homepage: https://github.com/nordheim-online/witness
+Description: Witness — Linux Security Auditor
+ Witness performs read-only security checks against the running Linux
+ system and presents prioritised findings with guided remediation steps.
+ .
+ Covers: SSH, UFW, Fail2Ban, Sysctl kernel hardening, AppArmor,
+ file permissions, and scheduled scan history with PDF reporting.
+ .
+ Released under the GNU Affero General Public License v3.0.

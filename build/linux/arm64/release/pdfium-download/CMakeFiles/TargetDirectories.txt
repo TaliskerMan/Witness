@@ -1,0 +1,3 @@
+/home/freecode/Antigrav/Witness/build/linux/arm64/release/pdfium-download/CMakeFiles/pdfium-download.dir
+/home/freecode/Antigrav/Witness/build/linux/arm64/release/pdfium-download/CMakeFiles/edit_cache.dir
+/home/freecode/Antigrav/Witness/build/linux/arm64/release/pdfium-download/CMakeFiles/rebuild_cache.dir

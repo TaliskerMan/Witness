@@ -5,8 +5,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Auto-increment version/build number
-python3 "/Users/charlestalk/AntiGravity/workflow-tools/increment_build.py" "${SCRIPT_DIR:-.}"
+WORKFLOW_TOOLS_DIR="$(cd "${SCRIPT_DIR}/../workflow-tools" 2>/dev/null && pwd || echo "")"
+if [ -n "$WORKFLOW_TOOLS_DIR" ] && [ -f "${WORKFLOW_TOOLS_DIR}/increment_build.py" ]; then
+    python3 "${WORKFLOW_TOOLS_DIR}/increment_build.py" "${SCRIPT_DIR:-.}"
+else
+    echo "Warning: workflow-tools/increment_build.py not found, skipping increment"
+fi
 
 cd "${SCRIPT_DIR}"
 

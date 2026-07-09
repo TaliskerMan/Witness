@@ -48,7 +48,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _initLoad());
   }
 
-  num _calculateScore(Iterable<dynamic> findings) {
+  int _calculateScore(Iterable<dynamic> findings) {
     return findings
         .where((f) => f.status == 'open' || f.status == 'recurred')
         .fold<num>(100, (score, f) {
@@ -64,7 +64,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         default:
           return score;
       }
-    }).clamp(0, 100);
+    }).clamp(0, 100).toInt();
   }
 
   Future<void> _initLoad() async {
