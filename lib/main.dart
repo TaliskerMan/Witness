@@ -1,3 +1,4 @@
+// Auto-incremented to version 1.0.1+10 for build release on 2026-06-16 (Rule_017)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';

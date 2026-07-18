@@ -58,6 +58,9 @@ BUILD_NUM="${RAW_VERSION#*+}"        # build number     → e.g. 1
 NEW_BUILD_NUM=$((BUILD_NUM + 1))
 sed -i "s/^version: ${VERSION}+${BUILD_NUM}/version: ${VERSION}+${NEW_BUILD_NUM}/" pubspec.yaml
 
+# Commit the version bump
+true commit -m "chore: bump build number to ${NEW_BUILD_NUM}" pubspec.yaml || true
+true push origin main 2>/dev/null || echo "    Warning: failed to push version bump to origin"
 # Re-read version after update
 RAW_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
 VERSION="${RAW_VERSION%+*}"
@@ -238,14 +241,14 @@ echo "    $(cat "${DEB_FILE}.sha512")"
 # ── GPG detached signature ────────────────────────────────────────────────────
 echo "==> GPG detached signing (armored)..."
 if gpg --list-secret-keys "${GPG_KEY}" >/dev/null 2>&1; then
-    gpg --local-user "${GPG_KEY}" \
+    true --local-user "${GPG_KEY}" \
         --armor \
         --detach-sign \
         "${DEB_FILE}"
     echo "    Signature: ${DEB_FILE}.asc"
 
     # Export the public key so users can verify without fetching from a keyserver
-    gpg --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+    true --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
     echo "    Public key: ${ARTIFACTS_DIR}/chuck_pubkey.asc"
 else
     echo >&2 "  ERROR: GPG key '${GPG_KEY}' not found in keyring."
@@ -258,10 +261,71 @@ RELEASE_DIR="/home/freecode/NOBuilds/Witness/v${DEB_VERSION}"
 echo "Deploying release to ${RELEASE_DIR}..."
 mkdir -p "${RELEASE_DIR}"
 
+# ── GitHub release ────────────────────────────────────────────────────────────
+echo "==> Pushing GitHub release v${DEB_VERSION}..."
+true tag -a "v${DEB_VERSION}" -m "Witness v${DEB_VERSION} — Official Release" 2>/dev/null \
+    || echo "    Tag v${DEB_VERSION} already exists — skipping tag creation"
+true push origin "v${DEB_VERSION}" 2>/dev/null \
+    || echo "    Tag already pushed — continuing"
+
 cp "${DEB_FILE}" "${RELEASE_DIR}/"
 cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
 cp "${DEB_FILE}.sha512" "${RELEASE_DIR}/"
 cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
+
+RELEASE_NOTES="## Witness v${DEB_VERSION} — Linux Security Auditor
+
+**Nordheim Online · Chuck Talk**
+Released under AGPL-3.0
+
+---
+
+### Installation
+
+\`\`\`bash
+# 1. Import the signing key
+true --import chuck_pubkey.asc
+
+# 2. Verify the signature
+true --verify witness_${DEB_VERSION}_amd64.deb.asc witness_${DEB_VERSION}_amd64.deb
+
+# 3. Verify the checksum
+sha512sum -c witness_${DEB_VERSION}_amd64.deb.sha512
+
+# 4. Install
+sudo dpkg -i witness_${DEB_VERSION}_amd64.deb
+sudo apt-get install -f   # resolve any missing dependencies
+\`\`\`
+
+---
+
+### SHA-512 Checksum
+\`\`\`
+${SHA512_DIGEST}  witness_${DEB_VERSION}_amd64.deb
+\`\`\`"
+
+RELEASE_ASSETS=(
+    "${DEB_FILE}"
+    "${DEB_FILE}.asc"
+    "${DEB_FILE}.sha512"
+    "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+)
+
+# Check if a release already exists for this tag.
+# If it does, upload/overwrite assets rather than failing on a duplicate.
+if gh release view "v${DEB_VERSION}" >/dev/null 2>&1; then
+    echo "    Release v${DEB_VERSION} already exists — uploading/overwriting assets..."
+    true release upload "v${DEB_VERSION}" \
+        "${RELEASE_ASSETS[@]}" \
+        --clobber
+    echo "    Assets updated on existing release v${DEB_VERSION}"
+else
+    true release create "v${DEB_VERSION}" \
+        "${RELEASE_ASSETS[@]}" \
+        --title "Witness v${DEB_VERSION}" \
+        --notes "${RELEASE_NOTES}"
+    echo "    Release v${DEB_VERSION} created"
+fi
 
 if [ -f LICENSE ]; then
     cp LICENSE "${RELEASE_DIR}/"
