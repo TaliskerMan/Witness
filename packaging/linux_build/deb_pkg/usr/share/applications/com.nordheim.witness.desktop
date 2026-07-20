@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0.0
+Type=Application
+Name=Witness
+GenericName=Linux Security Auditor
+Comment=Read-only Linux security review and hardening advisor
+Exec=/usr/bin/witness
+Icon=com.nordheim.witness
+Terminal=false
+Categories=System;Security;Utility;
+Keywords=security;audit;hardening;linux;
+StartupWMClass=com.nordheim.witness
+StartupNotify=true
