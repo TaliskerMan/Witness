@@ -494,8 +494,6 @@ class _DashboardViewState extends State<DashboardView> {
             const Text('Detected Anomalies:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.redAccent)),
             const SizedBox(height: 8),
             ...anomalies.map((a) {
-              final String pKey = a['process_key'] ?? '';
-              final String processName = a['process'] ?? '';
               return _buildAnomalyCard(a, showQuarantine: true, acceptLabel: 'Accept & Ignore');
             }),
           ] else if (!isNewBaseline) ...[
@@ -566,8 +564,6 @@ class _DashboardViewState extends State<DashboardView> {
             const Text('Account Risks Detected:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.redAccent)),
             const SizedBox(height: 8),
             ...anomalies.map((a) {
-              final String pKey = a['process_key'] ?? '';
-              final String processName = a['process'] ?? '';
               return _buildAnomalyCard(a, acceptLabel: 'Accept Risk');
             }),
           ] else ...[
