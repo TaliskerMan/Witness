@@ -1,3 +1,4 @@
+// Auto-incremented to version 1.0.1+2 for build release on 2026-07-20 (Rule_017)
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
