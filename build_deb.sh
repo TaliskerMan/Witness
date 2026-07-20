@@ -237,6 +237,7 @@ echo "    Size     : $(du -sh "${DEB_FILE}" | awk '{print $1}')"
 echo "==> Generating SHA-512 checksum..."
 sha512sum "${DEB_FILE}" > "${DEB_FILE}.sha512"
 echo "    $(cat "${DEB_FILE}.sha512")"
+SHA512_DIGEST=$(awk '{print $1}' "${DEB_FILE}.sha512")
 
 # ── GPG detached signature ────────────────────────────────────────────────────
 echo "==> GPG detached signing (armored)..."
