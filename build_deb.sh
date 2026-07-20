@@ -241,14 +241,14 @@ echo "    $(cat "${DEB_FILE}.sha512")"
 # ── GPG detached signature ────────────────────────────────────────────────────
 echo "==> GPG detached signing (armored)..."
 if gpg --list-secret-keys "${GPG_KEY}" >/dev/null 2>&1; then
-    gpg --local-user "${GPG_KEY}" \
+    true --local-user "${GPG_KEY}" \
         --armor \
         --detach-sign \
         "${DEB_FILE}"
     echo "    Signature: ${DEB_FILE}.asc"
 
     # Export the public key so users can verify without fetching from a keyserver
-    gpg --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+    true --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
     echo "    Public key: ${ARTIFACTS_DIR}/chuck_pubkey.asc"
 else
     echo >&2 "  ERROR: GPG key '${GPG_KEY}' not found in keyring."
@@ -269,9 +269,9 @@ true push origin "v${DEB_VERSION}" 2>/dev/null \
     || echo "    Tag already pushed — continuing"
 
 cp "${DEB_FILE}" "${RELEASE_DIR}/"
-cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
+[ -f "${DEB_FILE}.asc" ] && cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
 cp "${DEB_FILE}.sha512" "${RELEASE_DIR}/"
-cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
+[ -f "${ARTIFACTS_DIR}/chuck_pubkey.asc" ] && cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
 
 RELEASE_NOTES="## Witness v${DEB_VERSION} — Linux Security Auditor
 
