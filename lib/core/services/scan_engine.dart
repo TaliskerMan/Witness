@@ -1,13 +1,13 @@
-import '../../modules/scan_module.dart';
-import '../models/finding.dart';
-import '../../modules/ssh_module.dart';
-import '../../modules/ufw_module.dart';
-import '../../modules/sysctl_module.dart';
-import '../../modules/fail2ban_module.dart';
-import '../../modules/file_permissions_module.dart';
-import '../../modules/packages_module.dart';
-import '../../modules/apparmor_module.dart';
-import '../../modules/crypto_module.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/modules/apparmor_module.dart';
+import 'package:witness/modules/crypto_module.dart';
+import 'package:witness/modules/fail2ban_module.dart';
+import 'package:witness/modules/file_permissions_module.dart';
+import 'package:witness/modules/packages_module.dart';
+import 'package:witness/modules/scan_module.dart';
+import 'package:witness/modules/ssh_module.dart';
+import 'package:witness/modules/sysctl_module.dart';
+import 'package:witness/modules/ufw_module.dart';
 
 /// The execution engine that registers and runs all system security audit modules.
 class ScanEngine {
@@ -24,14 +24,14 @@ class ScanEngine {
 
   /// Runs all registered scan modules sequentially and aggregates their findings.
   Future<List<Finding>> runAllScans() async {
-    final List<Finding> allFindings = [];
-    
+    final allFindings = <Finding>[];
+
     // Future expansion: run these in parallel. For now, sequential is fine.
-    for (var module in _modules) {
+    for (final module in _modules) {
       final findings = await module.run();
       allFindings.addAll(findings);
     }
-    
+
     return allFindings;
   }
 }

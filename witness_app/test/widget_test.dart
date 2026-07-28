@@ -6,17 +6,18 @@
 // tree, read text, and verify that the values of widget properties are correct.
 
 import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:witness_app/main.dart';
 import 'package:witness_app/controllers/settings_controller.dart';
+import 'package:witness_app/main.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Witness smoke test', (WidgetTester tester) async {
+  testWidgets('Witness smoke test', (tester) async {
     // Set desktop screen size to prevent layout overflow in tests
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -27,7 +28,7 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     final settingsController = SettingsController(prefs);
-    await settingsController.updateFontSize(10.0);
+    await settingsController.updateFontSize(10);
 
     await tester.pumpWidget(WitnessApp(settingsController: settingsController));
 

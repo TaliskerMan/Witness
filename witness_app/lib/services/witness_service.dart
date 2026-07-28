@@ -19,9 +19,9 @@ class WitnessService {
     try {
       final args = ['python3', scriptPath];
       if (saveSnapshot) args.add('--snapshot');
-      
+
       final result = await Process.run('pkexec', args);
-      
+
       if (result.stdout != null && result.stdout.toString().isNotEmpty) {
         return jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
       } else {
@@ -40,13 +40,16 @@ class WitnessService {
     }
   }
 
-  Future<Map<String, dynamic>> isolateProcess(int pid, {bool killProcess = false}) async {
+  Future<Map<String, dynamic>> isolateProcess(
+    int pid, {
+    bool killProcess = false,
+  }) async {
     try {
       final args = ['python3', scriptPath, '--isolate', pid.toString()];
       if (killProcess) args.add('--kill');
-      
+
       final result = await Process.run('pkexec', args);
-      
+
       if (result.stdout != null && result.stdout.toString().isNotEmpty) {
         return jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
       } else {
@@ -59,17 +62,19 @@ class WitnessService {
 
   Future<bool> allowProcess(String processKey) async {
     try {
-      final String homeDir = Platform.environment['HOME'] ?? '';
+      final homeDir = Platform.environment['HOME'] ?? '';
       if (homeDir.isEmpty) return false;
-      
+
       final configDir = Directory(p.join(homeDir, '.config'));
       if (!await configDir.exists()) {
         await configDir.create(recursive: true);
       }
-      
-      final allowlistFile = File(p.join(configDir.path, 'witness_allowlist.json'));
-      List<String> allowlist = [];
-      
+
+      final allowlistFile = File(
+        p.join(configDir.path, 'witness_allowlist.json'),
+      );
+      var allowlist = <String>[];
+
       if (await allowlistFile.exists()) {
         final contents = await allowlistFile.readAsString();
         if (contents.isNotEmpty) {
@@ -79,12 +84,12 @@ class WitnessService {
           } catch (_) {}
         }
       }
-      
+
       if (!allowlist.contains(processKey)) {
         allowlist.add(processKey);
         await allowlistFile.writeAsString(jsonEncode(allowlist));
       }
-      
+
       return true; // Success! No pkexec required.
     } catch (error) {
       return false;
@@ -93,12 +98,14 @@ class WitnessService {
 
   Future<String?> exportToCSV(Map<String, dynamic> allProcesses) async {
     try {
-      final String homeDir = Platform.environment['HOME'] ?? '.';
-      final File csvFile = File(p.join(homeDir, 'Downloads', 'witness_processes.csv'));
-      
-      final StringBuffer buffer = StringBuffer();
+      final homeDir = Platform.environment['HOME'] ?? '.';
+      final csvFile = File(
+        p.join(homeDir, 'Downloads', 'witness_processes.csv'),
+      );
+
+      final buffer = StringBuffer();
       buffer.writeln('Process Key,Name,Executable,Command Line,Create Time');
-      
+
       allProcesses.forEach((key, value) {
         final name = value['name']?.toString().replaceAll(',', ' ') ?? '';
         final exe = value['exe']?.toString().replaceAll(',', ' ') ?? '';

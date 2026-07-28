@@ -1,5 +1,5 @@
-import '../core/models/finding.dart';
-import 'scan_module.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/modules/scan_module.dart';
 
 /// Scan module that displays informational safety notices regarding AppArmor usage.
 class ApparmorModule extends ScanModule {
@@ -32,12 +32,11 @@ class ApparmorModule extends ScanModule {
             'they are completely aware of the potential consequences and accept the risk. '
             'Witness adopts a "first, do no harm" policy here.',
         rawEvidence: 'AppArmor scanning disabled by design.',
-        fixCommand: null,
         fixNotes:
             'Do not alter AppArmor settings manually unless you are an advanced user '
             'and accept the associated risks.',
         createdAt: now,
-      )
+      ),
     ];
   }
 }

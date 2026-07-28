@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'ui/about/about_screen.dart';
-import 'ui/about/legal_screen.dart';
-import 'ui/dashboard/dashboard_screen.dart';
-import 'ui/finding_detail/finding_detail_screen.dart';
-import 'ui/history/scan_history_screen.dart';
-import 'ui/settings/settings_screen.dart';
-import 'core/models/finding.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/ui/about/about_screen.dart';
+import 'package:witness/ui/about/legal_screen.dart';
+import 'package:witness/ui/dashboard/dashboard_screen.dart';
+import 'package:witness/ui/finding_detail/finding_detail_screen.dart';
+import 'package:witness/ui/history/scan_history_screen.dart';
+import 'package:witness/ui/settings/settings_screen.dart';
 
 /// Root widget of the Witness security auditing application.
 ///
@@ -28,7 +28,7 @@ class WitnessApp extends ConsumerWidget {
         GoRoute(
           path: '/finding',
           builder: (context, state) {
-            final finding = state.extra as Finding;
+            final finding = state.extra! as Finding;
             return FindingDetailScreen.forFinding(finding);
           },
         ),
@@ -53,7 +53,6 @@ class WitnessApp extends ConsumerWidget {
 
     return MaterialApp.router(
       title: 'Witness',
-      themeMode: ThemeMode.system,
       darkTheme: ThemeData.dark(useMaterial3: true).copyWith(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF7C4DFF),
@@ -82,7 +81,7 @@ class WitnessApp extends ConsumerWidget {
           shadowColor: Colors.black.withValues(alpha: 0.4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFF2D2D44), width: 1),
+            side: const BorderSide(color: Color(0xFF2D2D44)),
           ),
         ),
         dividerTheme:
@@ -91,7 +90,6 @@ class WitnessApp extends ConsumerWidget {
       theme: ThemeData.light(useMaterial3: true).copyWith(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF6200EA),
-          brightness: Brightness.light,
           surface: const Color(0xFFFFFFFF),
           surfaceContainerHighest: const Color(0xFFF0F2F5),
           primary: const Color(0xFF6200EA),
@@ -116,7 +114,7 @@ class WitnessApp extends ConsumerWidget {
           shadowColor: Colors.black.withValues(alpha: 0.05),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE9ECEF), width: 1),
+            side: const BorderSide(color: Color(0xFFE9ECEF)),
           ),
         ),
         dividerTheme:

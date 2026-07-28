@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../db/database.dart';
-import 'scan_repository.dart';
-import 'scheduler_service.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/services/scan_repository.dart';
+import 'package:witness/core/services/scheduler_service.dart';
 
 /// Single [AppDatabase] instance shared across the whole app.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -22,4 +22,3 @@ final schedulerServiceProvider = Provider<SchedulerService>((ref) {
   final repo = ref.watch(scanRepositoryProvider);
   return SchedulerService(db, repo);
 });
-

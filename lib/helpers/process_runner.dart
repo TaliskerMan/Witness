@@ -4,16 +4,15 @@ import 'dart:io';
 
 /// Model representing the output and outcome of a process execution.
 class ProcessResultModel {
-  final int exitCode;
-  final String stdout;
-  final String stderr;
-
   /// Creates a new [ProcessResultModel] instance.
   ProcessResultModel({
     required this.exitCode,
     required this.stdout,
     required this.stderr,
   });
+  final int exitCode;
+  final String stdout;
+  final String stderr;
 
   bool get isSuccess => exitCode == 0;
 }
@@ -63,7 +62,8 @@ class ProcessRunner {
         stderr: result.stderr.toString(),
       );
     } catch (error) {
-      return ProcessResultModel(exitCode: -1, stdout: '', stderr: error.toString());
+      return ProcessResultModel(
+          exitCode: -1, stdout: '', stderr: error.toString());
     }
   }
 
@@ -85,15 +85,15 @@ class ProcessRunner {
     try {
       // pkexec <executable> [arguments…]
       // For shell execution of static commands, executable may be /bin/sh.
-      final result =
-          await Process.run('pkexec', [executable, ...arguments]);
+      final result = await Process.run('pkexec', [executable, ...arguments]);
       return ProcessResultModel(
         exitCode: result.exitCode,
         stdout: result.stdout.toString(),
         stderr: result.stderr.toString(),
       );
     } catch (error) {
-      return ProcessResultModel(exitCode: -1, stdout: '', stderr: error.toString());
+      return ProcessResultModel(
+          exitCode: -1, stdout: '', stderr: error.toString());
     }
   }
 }

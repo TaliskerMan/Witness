@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/services/providers.dart';
-import '../../core/services/scheduler_service.dart';
+import 'package:witness/core/services/providers.dart';
+import 'package:witness/core/services/scheduler_service.dart';
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
-final _settingsProvider =
+final FutureProvider<SchedulerSettings> _settingsProvider =
     FutureProvider.autoDispose<SchedulerSettings>((ref) async {
   return ref.watch(schedulerServiceProvider).getSettings();
 });
@@ -62,10 +62,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const Padding(
               padding: EdgeInsets.only(right: 16),
               child: Center(
-                  child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
             ),
         ],
       ),
@@ -83,22 +85,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       SwitchListTile(
                         title: const Text('Auto-scan on launch'),
                         subtitle: const Text(
-                            'Run a scan automatically when Witness opens, if one is due.'),
+                          'Run a scan automatically when Witness opens, if one is due.',
+                        ),
                         value: s.enabled,
                         onChanged: (value) => _save(s.copyWith(enabled: value)),
                       ),
                       const Divider(height: 1),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Scan interval',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyLarge
-                                    ?.copyWith(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Scan interval',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
                             const SizedBox(height: 12),
                             _IntervalSelector(
                               currentHours: s.intervalHours,
@@ -118,11 +125,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           trailing: Text(
                             DateFormat('dd MMM HH:mm').format(s.lastScanAt!),
                             style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.5),
-                                fontSize: 12),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.5),
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -143,12 +151,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         title: const Text('Witness'),
                         subtitle:
                             const Text('Linux Security Review Application'),
-                        trailing: Text('v1.0.0',
-                            style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.5))),
+                        trailing: Text(
+                          'v1.0.0',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.5),
+                          ),
+                        ),
                       ),
                       const Divider(height: 1),
                       const ListTile(
@@ -156,7 +167,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         leading: Icon(Icons.shield_outlined, size: 18),
                         title: Text('First, Do No Harm'),
                         subtitle: Text(
-                            'Witness never auto-applies changes without your review.'),
+                          'Witness never auto-applies changes without your review.',
+                        ),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -189,8 +201,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 /// Internal widget rendering a themed section divider title in settings page list views.
 class _SectionHeader extends StatelessWidget {
-  final String text;
   const _SectionHeader(this.text);
+  final String text;
   @override
   Widget build(BuildContext context) => Text(
         text,
@@ -204,17 +216,16 @@ class _SectionHeader extends StatelessWidget {
 
 /// A widget rendering selection chips to configure the background scheduler time interval.
 class _IntervalSelector extends StatelessWidget {
-  final int currentHours;
-  final bool enabled;
-  final void Function(int) onChanged;
-
   const _IntervalSelector({
     required this.currentHours,
     required this.enabled,
     required this.onChanged,
   });
+  final int currentHours;
+  final bool enabled;
+  final void Function(int) onChanged;
 
-  static const _options = [
+  static const List<({int hours, String label})> _options = [
     (hours: 12, label: 'Every 12 hours'),
     (hours: 24, label: 'Daily'),
     (hours: 48, label: 'Every 2 days'),

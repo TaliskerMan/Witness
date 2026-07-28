@@ -3,12 +3,12 @@
 // Auto-incremented to version 1.0.2+3 for build release on 2026-07-20 (Rule_017)
 // Auto-incremented to version 1.0.1+2 for build release on 2026-07-20 (Rule_017)
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
-import 'controllers/settings_controller.dart';
-import 'services/witness_service.dart';
-import 'data/knowledge_base.dart';
-import 'ui/help_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:witness_app/controllers/settings_controller.dart';
+import 'package:witness_app/data/knowledge_base.dart';
+import 'package:witness_app/services/witness_service.dart';
+import 'package:witness_app/ui/help_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,7 +19,7 @@ void main() async {
 }
 
 class WitnessApp extends StatelessWidget {
-  const WitnessApp({super.key, required this.settingsController});
+  const WitnessApp({required this.settingsController, super.key});
 
   final SettingsController settingsController;
 
@@ -27,10 +27,10 @@ class WitnessApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: settingsController,
-      builder: (BuildContext context, Widget? child) {
+      builder: (context, child) {
         // We use settingsController.fontSize as a text scaling multiplier 
         // relative to a base standard of 14.0 to scale ALL app text evenly.
-        final double scaleFactor = settingsController.fontSize / 14.0;
+        final scaleFactor = settingsController.fontSize / 14.0;
         
         return MaterialApp(
           title: 'Witness',
@@ -63,7 +63,7 @@ class WitnessApp extends StatelessWidget {
 }
 
 class SettingsView extends StatelessWidget {
-  const SettingsView({super.key, required this.controller});
+  const SettingsView({required this.controller, super.key});
   final SettingsController controller;
 
   @override
@@ -98,13 +98,11 @@ class SettingsView extends StatelessWidget {
                 Text('Current Base Size: ${controller.fontSize.toInt()}pt', style: const TextStyle(fontSize: 16)),
                 Slider(
                   value: controller.fontSize,
-                  min: 8.0,
-                  max: 19.0,
+                  min: 8,
+                  max: 19,
                   divisions: 11,
                   label: '${controller.fontSize.toInt()}',
-                  onChanged: (val) {
-                    controller.updateFontSize(val);
-                  },
+                  onChanged: controller.updateFontSize,
                 ),
               ],
             ),
@@ -116,7 +114,7 @@ class SettingsView extends StatelessWidget {
 }
 
 class DashboardView extends StatefulWidget {
-  const DashboardView({super.key, required this.settingsController});
+  const DashboardView({required this.settingsController, super.key});
   final SettingsController settingsController;
 
   @override
@@ -157,7 +155,7 @@ class _DashboardViewState extends State<DashboardView> {
   Widget _buildAnomalyCard(Map<String, dynamic> a, {bool showQuarantine = false, String acceptLabel = 'Accept & Ignore'}) {
     final String pKey = a['process_key'] ?? '';
     final String processName = a['process'] ?? '';
-    final String? kbContext = KnowledgeBase.getContext(processName);
+    final kbContext = KnowledgeBase.getContext(processName);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -209,7 +207,7 @@ class _DashboardViewState extends State<DashboardView> {
           ),
           if (pKey.isNotEmpty && pKey != 'error')
             Padding(
-              padding: const EdgeInsets.only(left: 12.0),
+              padding: const EdgeInsets.only(left: 12),
               child: Column(
                 children: [
                   TextButton.icon(
@@ -261,7 +259,7 @@ class _DashboardViewState extends State<DashboardView> {
       setState(() {
         _isLoading = false;
         final rootData = _scanResult!['root_processes'];
-        List anomalies = List.from(rootData['anomalies']);
+        final anomalies = List.from(rootData['anomalies']);
         anomalies.removeWhere((a) => a['process_key'] == processKey);
         _scanResult!['root_processes']['anomalies'] = anomalies;
         if (anomalies.isEmpty) _scanResult!['root_processes']['warning'] = false;
@@ -286,13 +284,12 @@ class _DashboardViewState extends State<DashboardView> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(response['message'] ?? 'Threat Quarantined.'),
         backgroundColor: Colors.green,
-        duration: const Duration(seconds: 4),
       ));
       
       setState(() {
         _isLoading = false;
         final rootData = _scanResult!['root_processes'];
-        List anomalies = List.from(rootData['anomalies']);
+        final anomalies = List.from(rootData['anomalies']);
         anomalies.removeWhere((a) => a['process_key'] == processKey);
         
         _scanResult!['root_processes']['anomalies'] = anomalies;
@@ -340,7 +337,7 @@ class _DashboardViewState extends State<DashboardView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -418,7 +415,7 @@ class _DashboardViewState extends State<DashboardView> {
             ],
             const SizedBox(width: 16),
             ElevatedButton.icon(
-              onPressed: _isLoading ? null : () => _runScan(saveSnapshot: false),
+              onPressed: _isLoading ? null : _runScan,
               icon: const Icon(Icons.security),
               label: const Text('Initiate Audit'),
               style: ElevatedButton.styleFrom(
@@ -456,7 +453,7 @@ class _DashboardViewState extends State<DashboardView> {
 
   Widget _buildGeneralInfo() {
     final bootTimeRaw = _scanResult!['boot_time'];
-    DateTime bootTime = DateTime.parse(bootTimeRaw);
+    final bootTime = DateTime.parse(bootTimeRaw);
     final formattedBootTime = DateFormat('yyyy-MM-dd HH:mm:ss').format(bootTime);
 
     return _StatCard(
@@ -490,7 +487,7 @@ class _DashboardViewState extends State<DashboardView> {
           ),
           if (isNewBaseline)
             Padding(
-              padding: const EdgeInsets.only(top: 12.0),
+              padding: const EdgeInsets.only(top: 12),
               child: _buildBadge('Initial Baseline Captured!', Icons.camera_alt, Colors.amber),
             ),
           if (anomalies.isNotEmpty) ...[
@@ -498,7 +495,7 @@ class _DashboardViewState extends State<DashboardView> {
             const Text('Detected Anomalies:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.redAccent)),
             const SizedBox(height: 8),
             ...anomalies.map((a) {
-              return _buildAnomalyCard(a, showQuarantine: true, acceptLabel: 'Accept & Ignore');
+              return _buildAnomalyCard(a, showQuarantine: true);
             }),
           ] else if (!isNewBaseline) ...[
             const SizedBox(height: 16),
@@ -610,12 +607,12 @@ class _DashboardViewState extends State<DashboardView> {
 }
 
 class _StatCard extends StatelessWidget {
+
+  const _StatCard({required this.title, required this.icon, required this.iconColor, required this.child});
   final String title;
   final IconData icon;
   final Color iconColor;
   final Widget child;
-
-  const _StatCard({required this.title, required this.icon, required this.iconColor, required this.child});
 
   @override
   Widget build(BuildContext context) {

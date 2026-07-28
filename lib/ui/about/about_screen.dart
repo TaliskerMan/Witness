@@ -20,12 +20,10 @@ class AboutScreen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // ── Dual logo row ───────────────────────────────────────
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const _LogoImage(
                       asset: 'assets/witness.png',
@@ -42,10 +40,13 @@ class AboutScreen extends StatelessWidget {
                             color: cs.onSurface.withValues(alpha: 0.15),
                           ),
                           const SizedBox(height: 6),
-                          Text('×',
-                              style: TextStyle(
-                                  fontSize: 18,
-                                  color: cs.onSurface.withValues(alpha: 0.3))),
+                          Text(
+                            '×',
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: cs.onSurface.withValues(alpha: 0.3),
+                            ),
+                          ),
                           const SizedBox(height: 6),
                           Container(
                             width: 1,
@@ -66,15 +67,20 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 28),
 
                 // ── App title ───────────────────────────────────────────
-                Text('Witness',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineLarge
-                        ?.copyWith(fontWeight: FontWeight.bold)),
+                Text(
+                  'Witness',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 4),
-                Text('Linux Security Review Application',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: cs.onSurface.withValues(alpha: 0.55))),
+                Text(
+                  'Linux Security Review Application',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: cs.onSurface.withValues(alpha: 0.55),
+                      ),
+                ),
                 const SizedBox(height: 4),
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
@@ -82,10 +88,13 @@ class AboutScreen extends StatelessWidget {
                     final versionText = snapshot.hasData
                         ? 'Version ${snapshot.data!.version}-${snapshot.data!.buildNumber}'
                         : 'Version ...';
-                    return Text(versionText,
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.4)));
+                    return Text(
+                      versionText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withValues(alpha: 0.4),
+                      ),
+                    );
                   },
                 ),
 
@@ -140,8 +149,9 @@ class AboutScreen extends StatelessWidget {
                             child: Text(
                               'GNU Affero General Public License v3.0',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.primary),
+                                fontWeight: FontWeight.w600,
+                                color: cs.primary,
+                              ),
                             ),
                           ),
                         ],
@@ -194,8 +204,9 @@ class AboutScreen extends StatelessWidget {
                   '© ${DateTime.now().year} Chuck Talk · Nordheim Online · '
                   'Released under AGPL-3.0',
                   style: TextStyle(
-                      fontSize: 11,
-                      color: cs.onSurface.withValues(alpha: 0.35)),
+                    fontSize: 11,
+                    color: cs.onSurface.withValues(alpha: 0.35),
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -212,12 +223,14 @@ class AboutScreen extends StatelessWidget {
 
 /// Internal widget rendering a styled, rounded image container for branding logos.
 class _LogoImage extends StatelessWidget {
+  const _LogoImage({
+    required this.asset,
+    required this.size,
+    required this.label,
+  });
   final String asset;
   final double size;
   final String label;
-
-  const _LogoImage(
-      {required this.asset, required this.size, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -240,12 +253,14 @@ class _LogoImage extends StatelessWidget {
                     .withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Icon(Icons.image_not_supported_outlined,
-                  size: size * 0.4,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.3)),
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: size * 0.4,
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.3),
+              ),
             ),
           ),
         ),
@@ -253,11 +268,10 @@ class _LogoImage extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-              fontSize: 11,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.45)),
+            fontSize: 11,
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
         ),
       ],
     );
@@ -266,12 +280,14 @@ class _LogoImage extends StatelessWidget {
 
 /// A generic information card displaying an icon, title, and detailed child content.
 class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.child,
+  });
   final IconData icon;
   final String title;
   final Widget child;
-
-  const _InfoCard(
-      {required this.icon, required this.title, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -286,12 +302,14 @@ class _InfoCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: cs.primary),
                 const SizedBox(width: 8),
-                Text(title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: cs.primary,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                        )),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -305,9 +323,9 @@ class _InfoCard extends StatelessWidget {
 
 /// A row containing key-value pairs formatted for metadata displays.
 class _CopyrightRow extends StatelessWidget {
+  const _CopyrightRow({required this.label, required this.value});
   final String label;
   final String value;
-  const _CopyrightRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -317,11 +335,14 @@ class _CopyrightRow extends StatelessWidget {
       children: [
         SizedBox(
           width: 80,
-          child: Text(label,
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface.withValues(alpha: 0.45))),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface.withValues(alpha: 0.45),
+            ),
+          ),
         ),
         Expanded(
           child:
@@ -334,8 +355,8 @@ class _CopyrightRow extends StatelessWidget {
 
 /// A styled badge rendering the AGPL-3.0 license identifier text.
 class _LicenseBadge extends StatelessWidget {
-  final bool isDark;
   const _LicenseBadge({required this.isDark});
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
@@ -345,7 +366,8 @@ class _LicenseBadge extends StatelessWidget {
         color: const Color(0xFF7C4DFF).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4), width: 1),
+          color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+        ),
       ),
       child: const Text(
         'AGPL-3.0',

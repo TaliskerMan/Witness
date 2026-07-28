@@ -1,6 +1,6 @@
-import '../db/database.dart';
-import 'scan_engine.dart';
-import 'scan_repository.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/services/scan_engine.dart';
+import 'package:witness/core/services/scan_repository.dart';
 
 /// Manages automatic background scans triggered by elapsed time.
 ///
@@ -11,11 +11,10 @@ import 'scan_repository.dart';
 /// The interval itself is also persisted in the DB under [_intervalKey],
 /// so the Settings screen can modify it at any time.
 class SchedulerService {
-  final AppDatabase _db;
-  final ScanRepository _repo;
-
   /// Creates a new [SchedulerService] instance.
   SchedulerService(this._db, this._repo);
+  final AppDatabase _db;
+  final ScanRepository _repo;
 
   // ── Persisted settings keys ────────────────────────────────────────────
 
@@ -116,16 +115,15 @@ class SchedulerService {
 
 /// Value object containing user configuration for the background scheduler.
 class SchedulerSettings {
-  final bool enabled;
-  final int intervalHours;
-  final DateTime? lastScanAt;
-
   /// Creates a new [SchedulerSettings] instance.
   const SchedulerSettings({
     required this.enabled,
     required this.intervalHours,
     this.lastScanAt,
   });
+  final bool enabled;
+  final int intervalHours;
+  final DateTime? lastScanAt;
 
   /// Creates a copy of this [SchedulerSettings] with the given fields replaced by the new values.
   SchedulerSettings copyWith({

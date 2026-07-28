@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/db/database.dart';
-import '../../core/services/providers.dart';
-import 'export_dialog.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/services/providers.dart';
+import 'package:witness/ui/history/export_dialog.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 
-final _historyProvider =
+final FutureProvider<List<ScanRecord>> _historyProvider =
     FutureProvider.autoDispose<List<ScanRecord>>((ref) async {
   return ref.watch(scanRepositoryProvider).recentScans(limit: 30);
 });
@@ -45,23 +45,29 @@ class ScanHistoryScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.history,
-                      size: 64,
+                  Icon(
+                    Icons.history,
+                    size: 64,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.25),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No scan history yet.',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Run a scan from the dashboard to get started.',
+                    style: TextStyle(
                       color: Theme.of(context)
                           .colorScheme
-                          .primary
-                          .withValues(alpha: 0.25)),
-                  const SizedBox(height: 16),
-                  const Text('No scan history yet.',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  Text('Run a scan from the dashboard to get started.',
-                      style: TextStyle(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.5))),
+                          .onSurface
+                          .withValues(alpha: 0.5),
+                    ),
+                  ),
                 ],
               ),
             );
@@ -70,7 +76,8 @@ class ScanHistoryScreen extends ConsumerWidget {
           return ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: scans.length,
-            itemBuilder: (context, index) => _ScanHistoryCard(scan: scans[index]),
+            itemBuilder: (context, index) =>
+                _ScanHistoryCard(scan: scans[index]),
           );
         },
       ),
@@ -82,8 +89,8 @@ class ScanHistoryScreen extends ConsumerWidget {
 
 /// Expandable card widget representing a single past scan record.
 class _ScanHistoryCard extends ConsumerStatefulWidget {
-  final ScanRecord scan;
   const _ScanHistoryCard({required this.scan});
+  final ScanRecord scan;
 
   @override
   ConsumerState<_ScanHistoryCard> createState() => _ScanHistoryCardState();
@@ -119,7 +126,9 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
                       shape: BoxShape.circle,
                       color: scoreColor.withValues(alpha: 0.15),
                       border: Border.all(
-                          color: scoreColor.withValues(alpha: 0.5), width: 2),
+                        color: scoreColor.withValues(alpha: 0.5),
+                        width: 2,
+                      ),
                     ),
                     child: Center(
                       child: Text(
@@ -138,26 +147,36 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(scan.hostname,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text(
+                          scan.hostname,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text(dateStr,
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.55))),
+                        Text(
+                          dateStr,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.55),
+                          ),
+                        ),
                         if (scan.osVersion != null) ...[
                           const SizedBox(height: 2),
-                          Text(scan.osVersion!,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.4))),
+                          Text(
+                            scan.osVersion!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.4),
+                            ),
+                          ),
                         ],
                       ],
                     ),
@@ -199,8 +218,8 @@ class _ScanHistoryCardState extends ConsumerState<_ScanHistoryCard> {
 
 /// Expanded sub-list loading and showing all findings belonging to a specific scan.
 class _FindingsExpansion extends ConsumerWidget {
-  final int scanId;
   const _FindingsExpansion({required this.scanId});
+  final int scanId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -219,15 +238,19 @@ class _FindingsExpansion extends ConsumerWidget {
         if (findings.isEmpty) {
           return const Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Text('No findings recorded for this scan.',
-                style: TextStyle(fontStyle: FontStyle.italic)),
+            child: Text(
+              'No findings recorded for this scan.',
+              style: TextStyle(fontStyle: FontStyle.italic),
+            ),
           );
         }
 
         const order = ['critical', 'high', 'medium', 'low', 'info'];
         final sorted = List<FindingRecord>.from(findings)
-          ..sort((a, b) =>
-              order.indexOf(a.severity).compareTo(order.indexOf(b.severity)));
+          ..sort(
+            (a, b) =>
+                order.indexOf(a.severity).compareTo(order.indexOf(b.severity)),
+          );
 
         return Column(
           children: [
@@ -249,26 +272,25 @@ class _FindingsExpansion extends ConsumerWidget {
 
 /// Row widget showing aggregated severity count metrics for an expanded scan history card.
 class _SeveritySummaryRow extends StatelessWidget {
-  final List<FindingRecord> findings;
   const _SeveritySummaryRow({required this.findings});
+  final List<FindingRecord> findings;
 
   @override
   Widget build(BuildContext context) {
-    int critical = 0, high = 0, medium = 0, low = 0;
+    var critical = 0;
+    var high = 0;
+    var medium = 0;
+    var low = 0;
     for (final f in findings) {
       switch (f.severity) {
         case 'critical':
           critical++;
-          break;
         case 'high':
           high++;
-          break;
         case 'medium':
           medium++;
-          break;
         case 'low':
           low++;
-          break;
       }
     }
 
@@ -286,28 +308,35 @@ class _SeveritySummaryRow extends StatelessWidget {
 
 /// A simple label and count display component for a specific severity category.
 class _SevCount extends StatelessWidget {
+  const _SevCount({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
   final String label;
   final int count;
   final Color color;
-  const _SevCount(
-      {required this.label, required this.count, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text('$count',
-            style: TextStyle(
-                color: count > 0 ? color : Colors.grey,
-                fontWeight: FontWeight.bold,
-                fontSize: 20)),
-        Text(label,
-            style: TextStyle(
-                fontSize: 10,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.45))),
+        Text(
+          '$count',
+          style: TextStyle(
+            color: count > 0 ? color : Colors.grey,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+        ),
       ],
     );
   }
@@ -315,8 +344,8 @@ class _SevCount extends StatelessWidget {
 
 /// Tile displaying a single finding row inside the expanded scan card.
 class _HistoryFindingTile extends StatelessWidget {
-  final FindingRecord finding;
   const _HistoryFindingTile({required this.finding});
+  final FindingRecord finding;
 
   @override
   Widget build(BuildContext context) {
@@ -337,8 +366,10 @@ class _HistoryFindingTile extends StatelessWidget {
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       leading: Icon(icon, color: color, size: 18),
-      title: Text(finding.title,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+      title: Text(
+        finding.title,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
       trailing: statusBadge,
     );
   }
@@ -354,9 +385,9 @@ class _HistoryFindingTile extends StatelessWidget {
 
 /// Styled status badge showing whether a historic finding is suppressed, resolved, or recurred.
 class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.label, required this.color});
   final String label;
   final Color color;
-  const _StatusBadge({required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -367,9 +398,14 @@ class _StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 }

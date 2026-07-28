@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../core/db/database.dart';
-import '../../core/models/finding.dart';
-import '../../core/services/scan_engine.dart';
-import '../../core/services/providers.dart';
-import '../../core/services/risk_scorer.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/core/services/providers.dart';
+import 'package:witness/core/services/risk_scorer.dart';
+import 'package:witness/core/services/scan_engine.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
-
 
 /// Reads the latest persisted findings from the DB on cold start.
 final _latestFindingsRecordsProvider =
@@ -19,7 +17,7 @@ final _latestFindingsRecordsProvider =
 
 /// Score trend (for sparkline) — last 7 scans.
 final _scoreTrendProvider = FutureProvider<List<int>>((ref) async {
-  return ref.watch(scanRepositoryProvider).scoreTrend(limit: 7);
+  return ref.watch(scanRepositoryProvider).scoreTrend();
 });
 
 // ── Widget ────────────────────────────────────────────────────────────────────
@@ -52,19 +50,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return findings
         .where((f) => f.status == 'open' || f.status == 'recurred')
         .fold<num>(100, (score, f) {
-      switch (f.severity) {
-        case 'critical':
-          return score - 25;
-        case 'high':
-          return score - 10;
-        case 'medium':
-          return score - 5;
-        case 'low':
-          return score - 1;
-        default:
-          return score;
-      }
-    }).clamp(0, 100).toInt();
+          switch (f.severity) {
+            case 'critical':
+              return score - 25;
+            case 'high':
+              return score - 10;
+            case 'medium':
+              return score - 5;
+            case 'low':
+              return score - 1;
+            default:
+              return score;
+          }
+        })
+        .clamp(0, 100)
+        .toInt();
   }
 
   Future<void> _initLoad() async {
@@ -186,7 +186,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // ── Score header ───────────────────────────────────────────────────────
 
   Widget _buildScoreHeader(BuildContext context, AsyncValue<List<int>> trend) {
-    Color scoreColor = const Color(0xFF4CAF50);
+    var scoreColor = const Color(0xFF4CAF50);
     if (_score < 80) scoreColor = Colors.orange;
     if (_score < 50) scoreColor = Colors.red;
 
@@ -194,13 +194,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: Column(
         children: [
-          Text('System Health Score',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.7),
-                  )),
+          Text(
+            'System Health Score',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
+          ),
           const SizedBox(height: 8),
           Text(
             '$_score',
@@ -225,9 +227,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
                 SizedBox(width: 8),
                 Text('Scanning…'),
               ],
@@ -246,22 +249,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.verified_user,
-                size: 64,
+            Icon(
+              Icons.verified_user,
+              size: 64,
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'No findings detected.',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Your system looks secure.',
+              style: TextStyle(
                 color: Theme.of(context)
                     .colorScheme
-                    .primary
-                    .withValues(alpha: 0.3)),
-            const SizedBox(height: 16),
-            const Text('No findings detected.',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text('Your system looks secure.',
-                style: TextStyle(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.5))),
+                    .onSurface
+                    .withValues(alpha: 0.5),
+              ),
+            ),
           ],
         ),
       );
@@ -270,8 +278,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // Group by severity: critical → high → medium → low → info
     const order = ['critical', 'high', 'medium', 'low', 'info'];
     final sorted = List<Finding>.from(_findings)
-      ..sort((a, b) =>
-          order.indexOf(a.severity).compareTo(order.indexOf(b.severity)));
+      ..sort(
+        (a, b) =>
+            order.indexOf(a.severity).compareTo(order.indexOf(b.severity)),
+      );
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 24),
@@ -285,8 +295,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
 /// Internal widget showing a styled security score band badge (e.g., Excellent, Good, Fair, At Risk).
 class _ScoreBand extends StatelessWidget {
-  final int score;
   const _ScoreBand({required this.score});
+  final int score;
 
   @override
   Widget build(BuildContext context) {
@@ -313,8 +323,10 @@ class _ScoreBand extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label,
-          style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -322,21 +334,22 @@ class _ScoreBand extends StatelessWidget {
 /// Simple custom-painted sparkline — no external chart dependency needed.
 /// Sparkline widget visualizing security scores trend over the last 7 scans.
 class _ScoreTrendSparkline extends StatelessWidget {
+  const _ScoreTrendSparkline({required this.scores, required this.color});
   final List<int> scores;
   final Color color;
-  const _ScoreTrendSparkline({required this.scores, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text('Last ${scores.length} scans',
-            style: TextStyle(
-                fontSize: 11,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5))),
+        Text(
+          'Last ${scores.length} scans',
+          style: TextStyle(
+            fontSize: 11,
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+          ),
+        ),
         const SizedBox(height: 4),
         SizedBox(
           height: 32,
@@ -350,9 +363,9 @@ class _ScoreTrendSparkline extends StatelessWidget {
 
 /// Custom painter to draw the score trend sparkline graph.
 class _SparklinePainter extends CustomPainter {
+  _SparklinePainter(this.scores, this.color);
   final List<int> scores;
   final Color color;
-  _SparklinePainter(this.scores, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -370,7 +383,8 @@ class _SparklinePainter extends CustomPainter {
     final path = Path();
     for (var index = 0; index < scores.length; index++) {
       final xCoord = index / (scores.length - 1) * size.width;
-      final yCoord = size.height - ((scores[index] - min) / range * size.height);
+      final yCoord =
+          size.height - ((scores[index] - min) / range * size.height);
       index == 0 ? path.moveTo(xCoord, yCoord) : path.lineTo(xCoord, yCoord);
     }
     canvas.drawPath(path, paint);
@@ -388,8 +402,8 @@ class _SparklinePainter extends CustomPainter {
 
 /// A styled card widget representing a single security finding in the list.
 class _FindingCard extends StatelessWidget {
-  final Finding finding;
   const _FindingCard({required this.finding});
+  final Finding finding;
 
   @override
   Widget build(BuildContext context) {
@@ -408,21 +422,26 @@ class _FindingCard extends StatelessWidget {
           ),
           child: Icon(icon, color: color, size: 22),
         ),
-        title: Text(finding.title,
-            style: const TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(
+          finding.title,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 2),
           child: Row(
             children: [
               _SeverityPill(severity: finding.severity, color: color),
               const SizedBox(width: 8),
-              Text(finding.domain,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5))),
+              Text(
+                finding.domain,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.5),
+                ),
+              ),
             ],
           ),
         ),
@@ -443,9 +462,9 @@ class _FindingCard extends StatelessWidget {
 
 /// A styled badge pill highlighting the finding severity level.
 class _SeverityPill extends StatelessWidget {
+  const _SeverityPill({required this.severity, required this.color});
   final String severity;
   final Color color;
-  const _SeverityPill({required this.severity, required this.color});
 
   @override
   Widget build(BuildContext context) {

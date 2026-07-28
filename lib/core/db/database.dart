@@ -2,12 +2,13 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
 @DataClassName('ScanRecord')
+
 /// Represents a record of a system scan execution.
 class Scans extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -21,6 +22,7 @@ class Scans extends Table {
 }
 
 @DataClassName('FindingRecord')
+
 /// Represents a security vulnerability or misconfiguration found during a scan.
 class Findings extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -39,6 +41,7 @@ class Findings extends Table {
 }
 
 @DataClassName('RemediationLogRecord')
+
 /// Records the details and results of guided remediation actions taken on a finding.
 class RemediationLog extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -52,6 +55,7 @@ class RemediationLog extends Table {
 }
 
 @DataClassName('SnapshotRecord')
+
 /// Stores raw state metadata for specific domains for auditing/historical comparisons.
 class Snapshots extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -62,6 +66,7 @@ class Snapshots extends Table {
 }
 
 @DataClassName('SettingRecord')
+
 /// Stores application configuration parameters as key-value pairs.
 class Settings extends Table {
   TextColumn get key => text()();
@@ -73,6 +78,7 @@ class Settings extends Table {
 }
 
 @DriftDatabase(tables: [Scans, Findings, RemediationLog, Snapshots, Settings])
+
 /// Drift-backed database manager exposing entities and handling local SQLite persistence.
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());

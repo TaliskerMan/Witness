@@ -2,6 +2,22 @@
 ///
 /// It aggregates properties detailing the vulnerability, severity, remediation, and status.
 class Finding {
+  /// Creates a new [Finding] instance.
+  Finding({
+    required this.domain,
+    required this.severity,
+    required this.findingKey,
+    required this.title,
+    required this.description,
+    required this.whyItMatters,
+    required this.createdAt,
+    this.id,
+    this.scanId,
+    this.rawEvidence,
+    this.fixCommand,
+    this.fixNotes,
+    this.status = 'open',
+  });
   final int? id;
   final int? scanId;
   final String domain;
@@ -15,23 +31,6 @@ class Finding {
   final String? fixNotes;
   final String status;
   final DateTime createdAt;
-
-  /// Creates a new [Finding] instance.
-  Finding({
-    this.id,
-    this.scanId,
-    required this.domain,
-    required this.severity,
-    required this.findingKey,
-    required this.title,
-    required this.description,
-    required this.whyItMatters,
-    this.rawEvidence,
-    this.fixCommand,
-    this.fixNotes,
-    this.status = 'open',
-    required this.createdAt,
-  });
 
   /// Creates a copy of this [Finding] with the given fields replaced by the new values.
   Finding copyWith({

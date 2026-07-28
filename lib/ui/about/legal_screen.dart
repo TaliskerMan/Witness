@@ -29,8 +29,9 @@ class LegalScreen extends StatelessWidget {
                           color: cs.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                              color: cs.primary.withValues(alpha: 0.3),
-                              width: 1.5),
+                            color: cs.primary.withValues(alpha: 0.3),
+                            width: 1.5,
+                          ),
                         ),
                         child: Icon(Icons.gavel, color: cs.primary, size: 32),
                       ),
@@ -47,25 +48,30 @@ class LegalScreen extends StatelessWidget {
                       Text(
                         'Version 3, 19 November 2007',
                         style: TextStyle(
-                            color: cs.onSurface.withValues(alpha: 0.5),
-                            fontSize: 13),
+                          color: cs.onSurface.withValues(alpha: 0.5),
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: cs.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                              color: cs.primary.withValues(alpha: 0.35)),
+                            color: cs.primary.withValues(alpha: 0.35),
+                          ),
                         ),
                         child: Text(
                           'Witness v1.0.0 — Chuck Talk · Nordheim Online',
                           style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: cs.primary),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: cs.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -222,7 +228,7 @@ class LegalScreen extends StatelessWidget {
                       'is covered by this License only if the output, given its '
                       'content, constitutes a covered work.\n\n'
                       '4. CONVEYING VERBATIM COPIES\n\n'
-                      'You may convey verbatim copies of the Program\'s source code '
+                      "You may convey verbatim copies of the Program's source code "
                       'as you receive it, in any medium, provided that you '
                       'conspicuously and appropriately publish on each copy an '
                       'appropriate copyright notice and disclaimer of warranty.\n\n'
@@ -259,9 +265,10 @@ class LegalScreen extends StatelessWidget {
                     'Witness is free software released under AGPL-3.0.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurface.withValues(alpha: 0.35),
-                        height: 1.6),
+                      fontSize: 11,
+                      color: cs.onSurface.withValues(alpha: 0.35),
+                      height: 1.6,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -278,17 +285,16 @@ class LegalScreen extends StatelessWidget {
 
 /// Internal widget rendering a distinct section containing license text or bullet points.
 class _LegalSection extends StatelessWidget {
-  final String title;
-  final String? body;
-  final Widget? child;
-  final bool mono;
-
   const _LegalSection({
     required this.title,
     this.body,
     this.child,
     this.mono = false,
   }) : assert(body != null || child != null);
+  final String title;
+  final String? body;
+  final Widget? child;
+  final bool mono;
 
   @override
   Widget build(BuildContext context) {
@@ -329,15 +335,14 @@ class _LegalSection extends StatelessWidget {
 
 /// Internal widget representing a single license permission, condition, or limitation row.
 class _PermissionRow extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String label;
-
   const _PermissionRow({
     required this.icon,
     required this.color,
     required this.label,
   });
+  final IconData icon;
+  final Color color;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -349,14 +354,17 @@ class _PermissionRow extends StatelessWidget {
           Icon(icon, color: color, size: 18),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.75),
-                    height: 1.4)),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.75),
+                height: 1.4,
+              ),
+            ),
           ),
         ],
       ),

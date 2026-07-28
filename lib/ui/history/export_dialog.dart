@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
-import '../../core/db/database.dart';
-import '../../core/services/providers.dart';
-import '../../core/services/report_service.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/services/providers.dart';
+import 'package:witness/core/services/report_service.dart';
 
 /// Shows the PDF export dialog for a given scan.
 ///
@@ -34,9 +34,9 @@ Future<void> showExportDialog(
 
 /// Internal widget rendering the bottom sheet to configure and execute PDF report export.
 class _ExportSheet extends StatefulWidget {
+  const _ExportSheet({required this.scan, required this.ref});
   final ScanRecord scan;
   final WidgetRef ref;
-  const _ExportSheet({required this.scan, required this.ref});
 
   @override
   State<_ExportSheet> createState() => _ExportSheetState();
@@ -111,16 +111,20 @@ class _ExportSheetState extends State<_ExportSheet> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Export PDF Report',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  Text(dateStr,
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.5))),
+                  const Text(
+                    'Export PDF Report',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    dateStr,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.5),
+                    ),
+                  ),
                 ],
               ),
               const Spacer(),
@@ -132,11 +136,13 @@ class _ExportSheetState extends State<_ExportSheet> {
           const SizedBox(height: 12),
 
           // ── Options ──────────────────────────────────────────────────
-          Text('Report Options',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'Report Options',
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -160,8 +166,10 @@ class _ExportSheetState extends State<_ExportSheet> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
               ),
-              child: Text(_error!,
-                  style: const TextStyle(color: Colors.red, fontSize: 13)),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: Colors.red, fontSize: 13),
+              ),
             ),
 
           if (_outputFile != null)
@@ -199,7 +207,10 @@ class _ExportSheetState extends State<_ExportSheet> {
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
                     : const Icon(Icons.picture_as_pdf),
                 label: Text(_generating ? 'Generating…' : 'Generate PDF'),
                 onPressed: _generating ? null : _generate,
@@ -234,8 +245,8 @@ class _ExportSheetState extends State<_ExportSheet> {
 
 /// Internal widget rendering a styled circular score indicator.
 class _ScoreBadge extends StatelessWidget {
-  final int score;
   const _ScoreBadge({required this.score});
+  final int score;
 
   @override
   Widget build(BuildContext context) {
@@ -255,9 +266,14 @@ class _ScoreBadge extends StatelessWidget {
         color: color.withValues(alpha: 0.1),
       ),
       child: Center(
-        child: Text('$score',
-            style: TextStyle(
-                color: color, fontWeight: FontWeight.bold, fontSize: 16)),
+        child: Text(
+          '$score',
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
       ),
     );
   }

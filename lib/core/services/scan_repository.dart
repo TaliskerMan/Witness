@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-
-import '../db/database.dart';
-import '../models/finding.dart';
-import '../services/risk_scorer.dart';
+import 'package:witness/core/db/database.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/core/services/risk_scorer.dart';
+import 'package:witness/core/services/scan_engine.dart' show ScanEngine;
 
 /// All database interaction for scans and findings is funnelled through
 /// this class.  [ScanEngine] and UI widgets must never touch [AppDatabase]
@@ -13,10 +13,9 @@ import '../services/risk_scorer.dart';
 ///
 /// Ensures scan results and history are correctly persisted and retrieved.
 class ScanRepository {
-  final AppDatabase _db;
-
   /// Creates a new [ScanRepository] with the given [AppDatabase].
   ScanRepository(this._db);
+  final AppDatabase _db;
 
   // ── System info helpers ────────────────────────────────────────────────
 
@@ -156,8 +155,7 @@ class ScanRepository {
 
   /// Returns all [FindingRecord]s for a given [scanId].
   Future<List<FindingRecord>> findingsForScan(int scanId) async {
-    return (_db.select(_db.findings)
-          ..where((f) => f.scanId.equals(scanId)))
+    return (_db.select(_db.findings)..where((f) => f.scanId.equals(scanId)))
         .get();
   }
 

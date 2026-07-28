@@ -20,11 +20,11 @@ class SettingsController with ChangeNotifier {
 
   Future<void> updateThemeMode(ThemeMode? newMode) async {
     if (newMode == null || newMode == themeMode) return;
-    
-    String modeString = 'system';
+
+    var modeString = 'system';
     if (newMode == ThemeMode.dark) modeString = 'dark';
     if (newMode == ThemeMode.light) modeString = 'light';
-    
+
     await _prefs.setString('themeMode', modeString);
     notifyListeners();
   }
@@ -38,7 +38,7 @@ class SettingsController with ChangeNotifier {
   Future<void> updateFontSize(double newSize) async {
     final safeSize = newSize.clamp(8.0, 19.0);
     if (safeSize == fontSize) return;
-    
+
     await _prefs.setDouble('fontSize', safeSize);
     notifyListeners();
   }

@@ -13,8 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('no module fixCommand interpolates non-constant (scanned) data', () {
     final modulesDir = Directory('lib/modules');
-    expect(modulesDir.existsSync(), isTrue,
-        reason: 'run from the package root (witness/)');
+    expect(
+      modulesDir.existsSync(),
+      isTrue,
+      reason: 'run from the package root (witness/)',
+    );
 
     // Matches: fixCommand: '...'   or   fixCommand: "..."
     final fixCmd = RegExp(
@@ -39,12 +42,16 @@ void main() {
       }
     }
 
-    expect(fixCommandCount, greaterThan(0),
-        reason: 'expected to find fixCommand definitions to check');
+    expect(
+      fixCommandCount,
+      greaterThan(0),
+      reason: 'expected to find fixCommand definitions to check',
+    );
     expect(
       offenders,
       isEmpty,
-      reason: 'fixCommand MUST be a static constant — never interpolate scanned '
+      reason:
+          'fixCommand MUST be a static constant — never interpolate scanned '
           'data (it is executed as root via pkexec). Offending fixCommands:\n'
           '${offenders.join('\n')}',
     );

@@ -1,4 +1,4 @@
-import '../core/models/finding.dart';
+import 'package:witness/core/models/finding.dart';
 
 /// Base class defining the contract for all security auditing scan modules.
 abstract class ScanModule {

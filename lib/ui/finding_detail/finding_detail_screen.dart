@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/models/finding.dart';
-import '../../core/services/providers.dart';
-import 'remediation_confirmation_sheet.dart';
+import 'package:witness/core/models/finding.dart';
+import 'package:witness/core/services/providers.dart';
+import 'package:witness/ui/finding_detail/remediation_confirmation_sheet.dart';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Route factory
@@ -13,15 +13,13 @@ import 'remediation_confirmation_sheet.dart';
 /// Surfaces plain-English risk explanations, command remediation notes,
 /// and options to mark resolved, suppress, or apply a fix.
 class FindingDetailScreen extends ConsumerStatefulWidget {
+  const FindingDetailScreen({required this.finding, super.key});
   final Finding finding;
-
-  const FindingDetailScreen({super.key, required this.finding});
 
   /// Routes the user to the correct detail screen for a given finding.
   static Widget forFinding(Finding finding) {
     return FindingDetailScreen(finding: finding);
   }
-
 
   @override
   ConsumerState<FindingDetailScreen> createState() =>
@@ -141,13 +139,15 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.isEmpty
-                  ? 'No reason given'
-                  : controller.text),
-              child: const Text('Suppress')),
+            onPressed: () => Navigator.of(ctx).pop(
+              controller.text.isEmpty ? 'No reason given' : controller.text,
+            ),
+            child: const Text('Suppress'),
+          ),
         ],
       ),
     );
@@ -175,7 +175,7 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -189,22 +189,28 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            Text(finding.title,
-                style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              finding.title,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
 
             // ── Description ───────────────────────────────────────────
             const SizedBox(height: 24),
             const _SectionHeader('Description'),
             const SizedBox(height: 8),
-            Text(finding.description,
-                style: Theme.of(context).textTheme.bodyLarge),
+            Text(
+              finding.description,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
 
             // ── Why it matters ────────────────────────────────────────
             const SizedBox(height: 24),
             const _SectionHeader('Why it matters'),
             const SizedBox(height: 8),
             Text(
-              finding.whyItMatters.isEmpty ? 'No additional context provided.' : finding.whyItMatters,
+              finding.whyItMatters.isEmpty
+                  ? 'No additional context provided.'
+                  : finding.whyItMatters,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
 
@@ -223,13 +229,16 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
                       .withValues(alpha: 0.07),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: 0.2)),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.2),
+                  ),
                 ),
-                child: Text(finding.fixNotes!,
-                    style: Theme.of(context).textTheme.bodyMedium),
+                child: Text(
+                  finding.fixNotes!,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
             ],
 
@@ -245,9 +254,10 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(finding.rawEvidence!,
-                    style:
-                        const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                child: Text(
+                  finding.rawEvidence!,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
               ),
             ],
 
@@ -260,7 +270,9 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
                   label: const Text('Apply Fix'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 32, vertical: 14),
+                      horizontal: 32,
+                      vertical: 14,
+                    ),
                     backgroundColor: Colors.green,
                     foregroundColor: Colors.white,
                   ),
@@ -336,20 +348,22 @@ class _FindingDetailScreenState extends ConsumerState<FindingDetailScreen> {
 
 /// Internal widget rendering a bold header title for detail screen sections.
 class _SectionHeader extends StatelessWidget {
-  final String text;
   const _SectionHeader(this.text);
+  final String text;
   @override
-  Widget build(BuildContext context) => Text(text,
-      style: Theme.of(context)
-          .textTheme
-          .titleMedium
-          ?.copyWith(fontWeight: FontWeight.w700));
+  Widget build(BuildContext context) => Text(
+        text,
+        style: Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700),
+      );
 }
 
 /// Styled badge rendering the finding's severity level.
 class _SeverityBadge extends StatelessWidget {
-  final String severity;
   const _SeverityBadge(this.severity);
+  final String severity;
 
   @override
   Widget build(BuildContext context) {
@@ -366,17 +380,22 @@ class _SeverityBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(severity.toUpperCase(),
-          style: TextStyle(
-              color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+      child: Text(
+        severity.toUpperCase(),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
     );
   }
 }
 
 /// Styled badge rendering the finding's current lifecycle status (e.g. resolved, suppressed, recurred).
 class _StatusBadge extends StatelessWidget {
-  final String status;
   const _StatusBadge({required this.status});
+  final String status;
 
   @override
   Widget build(BuildContext context) {
@@ -393,9 +412,14 @@ class _StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
     );
   }
 }
