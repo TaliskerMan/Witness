@@ -23,7 +23,7 @@ class WitnessService {
       final result = await Process.run('pkexec', args);
       
       if (result.stdout != null && result.stdout.toString().isNotEmpty) {
-        return jsonDecode(result.stdout.toString());
+        return jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
       } else {
         return {
           'status': 'error',
@@ -48,7 +48,7 @@ class WitnessService {
       final result = await Process.run('pkexec', args);
       
       if (result.stdout != null && result.stdout.toString().isNotEmpty) {
-        return jsonDecode(result.stdout.toString());
+        return jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
       } else {
         return {'status': 'error', 'message': result.stderr.toString()};
       }

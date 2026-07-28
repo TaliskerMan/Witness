@@ -242,14 +242,15 @@ SHA512_DIGEST=$(awk '{print $1}' "${DEB_FILE}.sha512")
 # ── GPG detached signature ────────────────────────────────────────────────────
 echo "==> GPG detached signing (armored)..."
 if gpg --list-secret-keys "${GPG_KEY}" >/dev/null 2>&1; then
-    true --local-user "${GPG_KEY}" \
+    rm -f "${DEB_FILE}.asc"
+    gpg --batch --no-tty --local-user "${GPG_KEY}" \
         --armor \
         --detach-sign \
         "${DEB_FILE}"
     echo "    Signature: ${DEB_FILE}.asc"
 
     # Export the public key so users can verify without fetching from a keyserver
-    true --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
+    gpg --batch --no-tty --armor --export "${GPG_KEY}" > "${ARTIFACTS_DIR}/chuck_pubkey.asc"
     echo "    Public key: ${ARTIFACTS_DIR}/chuck_pubkey.asc"
 else
     echo >&2 "  ERROR: GPG key '${GPG_KEY}' not found in keyring."
@@ -258,7 +259,8 @@ else
 fi
 
 # ── Deploy release locally ────────────────────────────────────────────────────
-RELEASE_DIR="/home/freecode/NOBuilds/Witness/v${DEB_VERSION}"
+DATE_STR=$(date +%m-%d-%Y)
+RELEASE_DIR="/home/freecode/NOBuilds/Witness-${DATE_STR}-${DEB_VERSION}"
 echo "Deploying release to ${RELEASE_DIR}..."
 mkdir -p "${RELEASE_DIR}"
 
@@ -333,6 +335,9 @@ if [ -f LICENSE ]; then
 fi
 if [ -f README.md ]; then
     cp README.md "${RELEASE_DIR}/"
+fi
+if [ -f Audit/sbom.json ]; then
+    cp Audit/sbom.json "${RELEASE_DIR}/"
 fi
 
 # Generate source tarball
