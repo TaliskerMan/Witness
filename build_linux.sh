@@ -41,7 +41,9 @@ mkdir -p "${DEB_ROOT}/DEBIAN"
 mkdir -p "${DEB_ROOT}/usr/bin"
 mkdir -p "${DEB_ROOT}/usr/lib/witness"
 mkdir -p "${DEB_ROOT}/usr/share/applications"
-mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps"
+for SIZE in 16 24 32 48 64 128 256 512; do
+    mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps"
+done
 mkdir -p "${DEB_ROOT}/usr/share/doc/witness"
 
 echo "==> Copying build artifacts..."
@@ -75,10 +77,22 @@ Categories=Security;System;
 StartupWMClass=witness_app
 DESKTOP
 
-# Icon
-if [ -f "${SCRIPT_DIR}/assets/witness.png" ]; then
-    cp "${SCRIPT_DIR}/assets/witness.png" \
-       "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/witness.png"
+# Icon (CP-ChangeComments: Updated to convert witnessprod.png to all hicolor sizes)
+SRC_ICON="${SCRIPT_DIR}/assets/witnessprod.png"
+if [ ! -f "${SRC_ICON}" ]; then
+    SRC_ICON="${SCRIPT_DIR}/assets/witness.png"
+fi
+
+if [ -f "${SRC_ICON}" ]; then
+    if command -v convert >/dev/null 2>&1; then
+        for SIZE in 16 24 32 48 64 128 256 512; do
+            convert "${SRC_ICON}" -resize "${SIZE}x${SIZE}" "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/witness.png"
+        done
+    else
+        for SIZE in 16 24 32 48 64 128 256 512; do
+            cp "${SRC_ICON}" "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/witness.png"
+        done
+    fi
 fi
 
 # Copyright

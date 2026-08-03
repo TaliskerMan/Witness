@@ -1,10 +1,10 @@
 Package: witness
-Version: 1.0.4-7
+Version: 1.0.4-9
 Architecture: amd64
 Maintainer: Chuck Talk <chuck@nordheim.online>
 Section: utils
 Priority: optional
-Installed-Size: 34400
+Installed-Size: 34656
 Depends: libgtk-3-0 (>= 3.22), libglib2.0-0, libc6, libsqlite3-0
 Homepage: https://github.com/nordheim-online/witness
 Description: Witness — Linux Security Auditor

@@ -1,7 +1,7 @@
 name: witness
 description: "Witness — Linux Security Review Application"
 publish_to: 'none'
-version: 1.0.4+7
+version: 1.0.4+9
 
 environment:
   sdk: ^3.1.0
@@ -20,6 +20,7 @@ dependencies:
   pdf: ^3.10.8
   printing: ^5.12.0
   package_info_plus: ^10.1.0
+  url_launcher: ^6.3.0
 
   riverpod: any
 dev_dependencies:
@@ -34,4 +35,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/witnessprod.png
+    - assets/witness.png
     - assets/noln.png

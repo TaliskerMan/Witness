@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+// Change comment (CP-ChangeComments): Updated AboutScreen to load witnessprod.png logo
+// and hyperlinked Nordheim Online logo (noln.png) to https://nordheim.online per CP-NordheimLogo.
 
 /// About screen for Witness — Chuck Talk / Nordheim Online branding,
 /// AGPL v3 badge, and a link to the full Legal screen.
@@ -26,7 +30,7 @@ class AboutScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const _LogoImage(
-                      asset: 'assets/witness.png',
+                      asset: 'assets/witnessprod.png',
                       size: 96,
                       label: 'Witness',
                     ),
@@ -56,10 +60,16 @@ class AboutScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const _LogoImage(
+                    _LogoImage(
                       asset: 'assets/noln.png',
                       size: 96,
                       label: 'Nordheim Online',
+                      onTap: () async {
+                        final uri = Uri.parse('https://nordheim.online');
+                        if (!await launchUrl(uri)) {
+                          debugPrint('Could not launch $uri');
+                        }
+                      },
                     ),
                   ],
                 ),
@@ -227,14 +237,16 @@ class _LogoImage extends StatelessWidget {
     required this.asset,
     required this.size,
     required this.label,
+    this.onTap,
   });
   final String asset;
   final double size;
   final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final logoWidget = Column(
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -275,6 +287,15 @@ class _LogoImage extends StatelessWidget {
         ),
       ],
     );
+
+    if (onTap != null) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: logoWidget,
+      );
+    }
+    return logoWidget;
   }
 }
 

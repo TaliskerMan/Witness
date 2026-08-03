@@ -99,9 +99,10 @@ mkdir -p "${DEB_ROOT}/usr/lib/${PKG_NAME}"
 mkdir -p "${DEB_ROOT}/usr/share/applications"
 mkdir -p "${DEB_ROOT}/usr/share/doc/${PKG_NAME}"
 
-# GNOME hicolor icon tree — install at three sizes so the Dock, launcher,
-# and file manager all get the highest-quality variant.
-for SIZE in 48 128 256; do
+# GNOME hicolor icon tree — install across all standard sizes (16 to 512)
+# so the Dock, launcher, appGrid, and file manager all get properly scaled icons.
+# Change comment (CP-ChangeComments): Expanded icon sizes to 16 24 32 48 64 128 256 512 for high-res appGrid/Dock support.
+for SIZE in 16 24 32 48 64 128 256 512; do
     mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps"
 done
 
@@ -121,14 +122,14 @@ WRAPPER
 chmod 0755 "${DEB_ROOT}/usr/bin/${PKG_NAME}"
 
 # ── Icons ─────────────────────────────────────────────────────────────────────
-# Install the PNG at all three hicolor sizes.
+# Install the PNG at all standard hicolor sizes.
 # If ImageMagick's 'convert' is available we scale properly; otherwise we copy
 # the original at each size (still valid — GNOME will scale as needed).
 echo "==> Installing icons..."
 SRC_ICON="${SCRIPT_DIR}/assets/witnessprod.png"
 
 if command -v convert >/dev/null 2>&1; then
-    for SIZE in 48 128 256; do
+    for SIZE in 16 24 32 48 64 128 256 512; do
         convert "${SRC_ICON}" \
             -resize "${SIZE}x${SIZE}" \
             "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
@@ -136,7 +137,7 @@ if command -v convert >/dev/null 2>&1; then
     done
 else
     echo "    ImageMagick not found — copying source PNG to all sizes (GNOME will scale)"
-    for SIZE in 48 128 256; do
+    for SIZE in 16 24 32 48 64 128 256 512; do
         cp "${SRC_ICON}" \
            "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
     done
@@ -344,7 +345,7 @@ fi
 tar --exclude="./.git" --exclude="./build" --exclude="./.dart_tool" --exclude="./packaging" -czf "${RELEASE_DIR}/witness_source.tar.gz" .
 
 # Copy icon and desktop entry locally for AppGrid/Dock verification
-for SIZE in 48 128 256; do
+for SIZE in 16 24 32 48 64 128 256 512; do
     mkdir -p "/home/freecode/.local/share/icons/hicolor/${SIZE}x${SIZE}/apps"
     cp "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png" \
        "/home/freecode/.local/share/icons/hicolor/${SIZE}x${SIZE}/apps/com.nordheim.witness.png"
