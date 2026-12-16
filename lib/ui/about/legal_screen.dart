@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Full license display screen — GNU Affero GPL v3.
 class LegalScreen extends StatelessWidget {

@@ -2065,7 +2065,7 @@ final class $$ScansTableReferences
   static MultiTypedResultKey<$FindingsTable, List<FindingRecord>>
       _findingsRefsTable(_$AppDatabase db) =>
           MultiTypedResultKey.fromTable(db.findings,
-              aliasName: $_aliasNameGenerator(db.scans.id, db.findings.scanId));
+              aliasName: 'scans__id__findings__scan_id');
 
   $$FindingsTableProcessedTableManager get findingsRefs {
     final manager = $$FindingsTableTableManager($_db, $_db.findings)
@@ -2077,9 +2077,9 @@ final class $$ScansTableReferences
   }
 
   static MultiTypedResultKey<$SnapshotsTable, List<SnapshotRecord>>
-      _snapshotsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-          db.snapshots,
-          aliasName: $_aliasNameGenerator(db.scans.id, db.snapshots.scanId));
+      _snapshotsRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.snapshots,
+              aliasName: 'scans__id__snapshots__scan_id');
 
   $$SnapshotsTableProcessedTableManager get snapshotsRefs {
     final manager = $$SnapshotsTableTableManager($_db, $_db.snapshots)
@@ -2339,8 +2339,10 @@ class $$ScansTableTableManager extends RootTableManager<
             triggeredBy: triggeredBy,
           ),
           withReferenceMapper: (p0) => p0
-              .map((e) =>
-                  (e.readTable(table), $$ScansTableReferences(db, table, e)))
+              .map((e) => (
+                    e.readTable<$ScansTable, ScanRecord>(table),
+                    $$ScansTableReferences(db, table, e)
+                  ))
               .toList(),
           prefetchHooksCallback: (
               {findingsRefs = false, snapshotsRefs = false}) {
@@ -2354,28 +2356,26 @@ class $$ScansTableTableManager extends RootTableManager<
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (findingsRefs)
-                    await $_getPrefetchedData<ScanRecord, $ScansTable,
-                            FindingRecord>(
+                    await $_getPrefetchedDataByColumns<ScanRecord, $ScansTable,
+                            FindingRecord, $FindingsTable>(
                         currentTable: table,
                         referencedTable:
                             $$ScansTableReferences._findingsRefsTable(db),
                         managerFromTypedResult: (p0) =>
                             $$ScansTableReferences(db, table, p0).findingsRefs,
-                        referencedItemsForCurrentItem: (item,
-                                referencedItems) =>
-                            referencedItems.where((e) => e.scanId == item.id),
+                        currentColumn: 'id',
+                        referencedColumn: 'scan_id',
                         typedResults: items),
                   if (snapshotsRefs)
-                    await $_getPrefetchedData<ScanRecord, $ScansTable,
-                            SnapshotRecord>(
+                    await $_getPrefetchedDataByColumns<ScanRecord, $ScansTable,
+                            SnapshotRecord, $SnapshotsTable>(
                         currentTable: table,
                         referencedTable:
                             $$ScansTableReferences._snapshotsRefsTable(db),
                         managerFromTypedResult: (p0) =>
                             $$ScansTableReferences(db, table, p0).snapshotsRefs,
-                        referencedItemsForCurrentItem: (item,
-                                referencedItems) =>
-                            referencedItems.where((e) => e.scanId == item.id),
+                        currentColumn: 'id',
+                        referencedColumn: 'scan_id',
                         typedResults: items)
                 ];
               },
@@ -2431,8 +2431,8 @@ final class $$FindingsTableReferences
     extends BaseReferences<_$AppDatabase, $FindingsTable, FindingRecord> {
   $$FindingsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $ScansTable _scanIdTable(_$AppDatabase db) => db.scans
-      .createAlias($_aliasNameGenerator(db.findings.scanId, db.scans.id));
+  static $ScansTable _scanIdTable(_$AppDatabase db) =>
+      db.scans.createAlias('findings__scan_id__scans__id');
 
   $$ScansTableProcessedTableManager get scanId {
     final $_column = $_itemColumn<int>('scan_id')!;
@@ -2448,8 +2448,7 @@ final class $$FindingsTableReferences
   static MultiTypedResultKey<$RemediationLogTable, List<RemediationLogRecord>>
       _remediationLogRefsTable(_$AppDatabase db) =>
           MultiTypedResultKey.fromTable(db.remediationLog,
-              aliasName: $_aliasNameGenerator(
-                  db.findings.id, db.remediationLog.findingId));
+              aliasName: 'findings__id__remediation_log__finding_id');
 
   $$RemediationLogTableProcessedTableManager get remediationLogRefs {
     final manager = $$RemediationLogTableTableManager($_db, $_db.remediationLog)
@@ -2785,8 +2784,10 @@ class $$FindingsTableTableManager extends RootTableManager<
             createdAt: createdAt,
           ),
           withReferenceMapper: (p0) => p0
-              .map((e) =>
-                  (e.readTable(table), $$FindingsTableReferences(db, table, e)))
+              .map((e) => (
+                    e.readTable<$FindingsTable, FindingRecord>(table),
+                    $$FindingsTableReferences(db, table, e)
+                  ))
               .toList(),
           prefetchHooksCallback: (
               {scanId = false, remediationLogRefs = false}) {
@@ -2823,17 +2824,19 @@ class $$FindingsTableTableManager extends RootTableManager<
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (remediationLogRefs)
-                    await $_getPrefetchedData<FindingRecord, $FindingsTable,
-                            RemediationLogRecord>(
+                    await $_getPrefetchedDataByColumns<
+                            FindingRecord,
+                            $FindingsTable,
+                            RemediationLogRecord,
+                            $RemediationLogTable>(
                         currentTable: table,
                         referencedTable: $$FindingsTableReferences
                             ._remediationLogRefsTable(db),
                         managerFromTypedResult: (p0) =>
                             $$FindingsTableReferences(db, table, p0)
                                 .remediationLogRefs,
-                        referencedItemsForCurrentItem:
-                            (item, referencedItems) => referencedItems
-                                .where((e) => e.findingId == item.id),
+                        currentColumn: 'id',
+                        referencedColumn: 'finding_id',
                         typedResults: items)
                 ];
               },
@@ -2883,8 +2886,7 @@ final class $$RemediationLogTableReferences extends BaseReferences<
       super.$_db, super.$_table, super.$_typedResult);
 
   static $FindingsTable _findingIdTable(_$AppDatabase db) =>
-      db.findings.createAlias(
-          $_aliasNameGenerator(db.remediationLog.findingId, db.findings.id));
+      db.findings.createAlias('remediation_log__finding_id__findings__id');
 
   $$FindingsTableProcessedTableManager get findingId {
     final $_column = $_itemColumn<int>('finding_id')!;
@@ -3116,7 +3118,8 @@ class $$RemediationLogTableTableManager extends RootTableManager<
           ),
           withReferenceMapper: (p0) => p0
               .map((e) => (
-                    e.readTable(table),
+                    e.readTable<$RemediationLogTable, RemediationLogRecord>(
+                        table),
                     $$RemediationLogTableReferences(db, table, e)
                   ))
               .toList(),
@@ -3189,8 +3192,8 @@ final class $$SnapshotsTableReferences
     extends BaseReferences<_$AppDatabase, $SnapshotsTable, SnapshotRecord> {
   $$SnapshotsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $ScansTable _scanIdTable(_$AppDatabase db) => db.scans
-      .createAlias($_aliasNameGenerator(db.snapshots.scanId, db.scans.id));
+  static $ScansTable _scanIdTable(_$AppDatabase db) =>
+      db.scans.createAlias('snapshots__scan_id__scans__id');
 
   $$ScansTableProcessedTableManager get scanId {
     final $_column = $_itemColumn<int>('scan_id')!;
@@ -3382,7 +3385,7 @@ class $$SnapshotsTableTableManager extends RootTableManager<
           ),
           withReferenceMapper: (p0) => p0
               .map((e) => (
-                    e.readTable(table),
+                    e.readTable<$SnapshotsTable, SnapshotRecord>(table),
                     $$SnapshotsTableReferences(db, table, e)
                   ))
               .toList(),
@@ -3556,7 +3559,11 @@ class $$SettingsTableTableManager extends RootTableManager<
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map((e) => (
+                    e.readTable<$SettingsTable, SettingRecord>(table),
+                    BaseReferences<_$AppDatabase, $SettingsTable,
+                        SettingRecord>(db, table, e)
+                  ))
               .toList(),
           prefetchHooksCallback: null,
         ));

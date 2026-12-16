@@ -7,6 +7,11 @@ analyzer:
     unused_field: warning
     unused_local_variable: warning
     deprecated_member_use: error
+  exclude:
+    - build/**
+    - linux/**
+    - witness_app/**
+    - "**/*.g.dart"
 linter:
   rules:
     - close_sinks
