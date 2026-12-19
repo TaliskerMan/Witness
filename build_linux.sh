@@ -6,7 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKFLOW_TOOLS_DIR="$(cd "${SCRIPT_DIR}/../workflow-tools" 2>/dev/null && pwd || echo "")"
-if [ -n "$WORKFLOW_TOOLS_DIR" ] && [ -f "${WORKFLOW_TOOLS_DIR}/increment_build.py" ]; then
+if [[ -n "$WORKFLOW_TOOLS_DIR" ]] && [[ -f "${WORKFLOW_TOOLS_DIR}/increment_build.py" ]]; then
     python3 "${WORKFLOW_TOOLS_DIR}/increment_build.py" "${SCRIPT_DIR:-.}"
 else
     echo "Warning: workflow-tools/increment_build.py not found, skipping increment"
@@ -14,7 +14,7 @@ fi
 
 cd "${SCRIPT_DIR}"
 
-if [ -f witness_app/pubspec.yaml ]; then
+if [[ -f witness_app/pubspec.yaml ]]; then
     CURRENT_VERSION=$(grep '^version:' witness_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
     VERSION="${CURRENT_VERSION%+*}"
     BUILD_SUFFIX="${CURRENT_VERSION#*+}"
@@ -79,11 +79,11 @@ DESKTOP
 
 # Icon (CP-ChangeComments: Updated to convert witnessprod.png to all hicolor sizes)
 SRC_ICON="${SCRIPT_DIR}/assets/witnessprod.png"
-if [ ! -f "${SRC_ICON}" ]; then
+if [[ ! -f "${SRC_ICON}" ]]; then
     SRC_ICON="${SCRIPT_DIR}/assets/witness.png"
 fi
 
-if [ -f "${SRC_ICON}" ]; then
+if [[ -f "${SRC_ICON}" ]]; then
     if command -v convert >/dev/null 2>&1; then
         for SIZE in 16 24 32 48 64 128 256 512; do
             convert "${SRC_ICON}" -resize "${SIZE}x${SIZE}" "${DEB_ROOT}/usr/share/icons/hicolor/${SIZE}x${SIZE}/apps/witness.png"
@@ -96,7 +96,7 @@ if [ -f "${SRC_ICON}" ]; then
 fi
 
 # Copyright
-if [ -f "${SCRIPT_DIR}/LICENSE" ]; then
+if [[ -f "${SCRIPT_DIR}/LICENSE" ]]; then
     cp "${SCRIPT_DIR}/LICENSE" "${DEB_ROOT}/usr/share/doc/witness/copyright"
 fi
 
