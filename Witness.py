@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 
 BASELINE_FILE = '/etc/witness_baseline.json'
 BLACKLIST = {'nc', 'nmap', 'john', 'hydra', 'sqlmap', 'wireshark', 'tcpdump'}
+CRITICAL_PROCESS_NAMES = {'systemd', 'init', 'sshd', 'dbus-daemon', 'login',
+                          'systemd-logind', 'polkitd', 'getty', 'agetty'}
 
 try:
     import spwd
@@ -39,13 +41,15 @@ def get_real_user_home():
     if pkexec_uid:
         try:
             return pwd.getpwuid(int(pkexec_uid)).pw_dir
-        except: pass
+        except (ValueError, KeyError, OverflowError):
+            pass  # not a number, or no such user: fall through to the next source
         
     sudo_user = os.environ.get('SUDO_USER')
     if sudo_user:
         try:
             return pwd.getpwnam(sudo_user).pw_dir
-        except: pass
+        except KeyError:
+            pass  # no such user: fall through to the default
         
     return os.path.expanduser('~')
 
@@ -55,60 +59,82 @@ def get_boot_time():
     boot_time_timestamp = psutil.boot_time()
     return datetime.fromtimestamp(boot_time_timestamp).isoformat()
 
-def check_root_processes():
-    system_boot_time = psutil.boot_time()
+def _describe_root_process(proc):
+    """Build the record for one root process, or None for a kernel thread."""
+    name = proc.info.get('name', 'Unknown')
+    exe = proc.info.get('exe') or ''
+    raw_cmd = proc.info.get('cmdline')
+    cmdline = ' '.join(raw_cmd) if raw_cmd else ''
+    create_time = proc.info.get('create_time', 0)
+
+    if name.startswith('[') and name.endswith(']') and not exe:
+        return None
+
+    return {
+        "pid": proc.pid,
+        "name": name,
+        "exe": exe,
+        "cmdline": cmdline,
+        "create_time": create_time
+    }
+
+
+def _process_anomaly(proc_info, proc_key, kind, msg):
+    return {
+        "pid": proc_info['pid'],
+        "type": kind,
+        "process": proc_info['name'],
+        "process_key": proc_key,
+        "details": msg,
+        "cmdline": proc_info['cmdline']
+    }
+
+
+def _gather_root_processes():
+    """Returns (current_processes, anomalies) for every process running as root."""
     current_processes = {}
     anomalies = []
-    
-    # 1. Gather all current root processes
+
     for proc in psutil.process_iter(['name', 'username', 'exe', 'cmdline', 'create_time']):
         try:
-            if proc.info.get('username') == 'root':
-                name = proc.info.get('name', 'Unknown')
-                exe = proc.info.get('exe') or ''
-                
-                raw_cmd = proc.info.get('cmdline')
-                cmdline = ' '.join(raw_cmd) if raw_cmd else ''
-                create_time = proc.info.get('create_time', 0)
-                
-                if name.startswith('[') and name.endswith(']') and not exe:
-                    continue
-                    
-                proc_key = f"{name}::{exe}"
-                current_processes[proc_key] = {
-                    "pid": proc.pid,
-                    "name": name,
-                    "exe": exe,
-                    "cmdline": cmdline,
-                    "create_time": create_time
-                }
-                
-                if name in BLACKLIST:
-                    msg = f"Running blacklisted process: {cmdline}"
-                    anomalies.append({
-                        "pid": proc.pid,
-                        "type": "Blacklisted",
-                        "process": name,
-                        "process_key": proc_key,
-                        "details": msg,
-                        "cmdline": cmdline
-                    })
-                    logging.critical(f"BLACKLISTED DEVIATION: {msg}")
-                    
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass
+            if proc.info.get('username') != 'root':
+                continue
+            proc_info = _describe_root_process(proc)
+            if proc_info is None:
+                continue
 
-    # 2. Load Root Baseline and User Whitelist Combined
+            proc_key = f"{proc_info['name']}::{proc_info['exe']}"
+            current_processes[proc_key] = proc_info
+
+            if proc_info['name'] in BLACKLIST:
+                msg = f"Running blacklisted process: {proc_info['cmdline']}"
+                anomalies.append(_process_anomaly(proc_info, proc_key, "Blacklisted", msg))
+                logging.critical(f"BLACKLISTED DEVIATION: {msg}")
+
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass  # ZombieProcess derives from NoSuchProcess, so it is covered
+
+    return current_processes, anomalies
+
+
+def _read_json_list(path):
+    """Reads a JSON list from path. A file that is unreadable or not a list gives []."""
+    try:
+        with open(path, 'r') as f:
+            return list(json.load(f))
+    except Exception:
+        return []
+
+
+def _load_baseline(current_processes, anomalies):
+    """Returns (baseline_set, is_new_baseline): the root baseline plus the user allowlist.
+    On the first run the current root processes are saved as the baseline."""
     baseline = []
     is_new_baseline = False
-    
+
     # Root level baseline
     if os.path.exists(BASELINE_FILE):
-        try:
-            with open(BASELINE_FILE, 'r') as f:
-                baseline.extend(json.load(f))
-        except Exception:
-            pass
+        baseline.extend(_read_json_list(BASELINE_FILE))
     else:
         # Create it securely on first run
         is_new_baseline = True
@@ -117,49 +143,53 @@ def check_root_processes():
                 json.dump(list(current_processes.keys()), f)
         except Exception as e:
             anomalies.append({
-                "type": "System Error", 
-                "process": "Baseline Capture", 
+                "type": "System Error",
+                "process": "Baseline Capture",
                 "process_key": "error",
                 "details": f"Could not save root baseline: {e}",
                 "cmdline": ""
             })
-            
+
     # User level manual allowlist (From Flutter Dashboard)
     if os.path.exists(USER_ALLOWLIST_FILE):
-        try:
-            with open(USER_ALLOWLIST_FILE, 'r') as f:
-                baseline.extend(json.load(f))
-        except Exception:
-            pass
-            
+        baseline.extend(_read_json_list(USER_ALLOWLIST_FILE))
+
     # Convert to set for O(1) lookups
-    baseline_set = set(baseline)
-            
+    return set(baseline), is_new_baseline
+
+
+def _flag_late_starters(current_processes, baseline_set, system_boot_time, anomalies):
+    """Adds an anomaly for every process that is not in the baseline and started well after boot."""
+    for proc_key, proc_info in current_processes.items():
+        started_late = proc_info['create_time'] > (system_boot_time + 300)
+        if proc_key in baseline_set or not started_late:
+            continue
+
+        display_cmd = proc_info['cmdline'] if len(proc_info['cmdline']) > 0 else proc_info['exe']
+        msg = f"New root process not in baseline: {display_cmd}"
+        anomalies.append(_process_anomaly(proc_info, proc_key, "Anomalous Root Process", msg))
+        logging.warning(msg)
+
+
+def check_root_processes():
+    system_boot_time = psutil.boot_time()
+
+    # 1. Gather all current root processes
+    current_processes, anomalies = _gather_root_processes()
+
+    # 2. Load Root Baseline and User Whitelist Combined
+    baseline_set, is_new_baseline = _load_baseline(current_processes, anomalies)
+
     # 3. Compare with Final Baseline
     if not is_new_baseline and baseline_set:
-        for proc_key, proc_info in current_processes.items():
-            if proc_key not in baseline_set:
-                started_late = proc_info['create_time'] > (system_boot_time + 300)
-                
-                    if started_late:
-                        display_cmd = proc_info['cmdline'] if len(proc_info['cmdline']) > 0 else proc_info['exe']
-                        msg = f"New root process not in baseline: {display_cmd}"
-                        anomalies.append({
-                            "pid": proc_info['pid'],
-                            "type": "Anomalous Root Process",
-                            "process": proc_info['name'],
-                            "process_key": proc_key,
-                            "details": msg,
-                            "cmdline": proc_info['cmdline']
-                        })
-                        logging.warning(msg)
+        _flag_late_starters(current_processes, baseline_set, system_boot_time, anomalies)
 
     return {
         "count": len(current_processes),
         "anomalies": anomalies,
         "warning": len(anomalies) > 0,
         "is_new_baseline": is_new_baseline,
-        "all_processes": current_processes 
+        "all_processes": current_processes
     }
 
 def parse_syslog_time(log_line):
@@ -262,8 +292,29 @@ def get_users_and_groups():
 def isolate_rogue_process(pid, do_kill=False):
     import shutil
     try:
+        pid = int(pid)
+
+        # Never signal PID 0/1 (kernel / init).
+        if pid <= 1:
+            return {"status": "error", "message": f"Refusing to isolate protected PID {pid}."}
+
+        # Only isolate a PID that is currently flagged as an anomaly.
+        scan = check_root_processes()
+        if not any(a.get('pid') == pid for a in scan.get('anomalies', [])):
+            logging.error(f"QUARANTINE REFUSED: PID {pid} is not a current anomaly.")
+            return {"status": "error", "message": f"PID {pid} is not a current anomaly; refusing to isolate."}
+
+        # Refuse to signal critical system processes.
+        try:
+            proc_name = psutil.Process(pid).name()
+        except Exception as e:
+            return {"status": "error", "message": f"Could not verify PID {pid}: {str(e)}"}
+        if proc_name in CRITICAL_PROCESS_NAMES:
+            logging.error(f"QUARANTINE REFUSED: PID {pid} ({proc_name}) is a critical system process.")
+            return {"status": "error", "message": f"Refusing to isolate critical system process {proc_name} (PID {pid})."}
+
         # Pause process instantly
-        os.kill(int(pid), signal.SIGSTOP)
+        os.kill(pid, signal.SIGSTOP)
         
         # Sandbox the executable
         sandbox_dir = '/opt/witness_sandbox'
@@ -282,13 +333,13 @@ def isolate_rogue_process(pid, do_kill=False):
             
         # Destroy if requested
         if do_kill:
-            os.kill(int(pid), signal.SIGKILL)
+            os.kill(pid, signal.SIGKILL)
             evidence_msg += " and process SIGKILL terminated."
             
         logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")    
         return {"status": "success", "message": f"PID {pid} frozen. {evidence_msg}"}
     except Exception as e:
-        logging.error(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
+        logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
 def main():
