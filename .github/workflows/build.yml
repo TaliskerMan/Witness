@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
-      - uses: subosito/flutter-action@v2  # consider pinning to a commit SHA like the other actions
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
       # The analysis requires to retrieve dependencies and build successfully
       - name: Build project
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           dart run build_runner build
       - name: Run tests with coverage
         continue-on-error: true  # don't block the Sonar scan if a test fails

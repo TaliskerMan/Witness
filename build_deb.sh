@@ -24,7 +24,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 ARCH=$(dpkg --print-architecture)
-if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then
+if [[ "$ARCH" = "arm64" ]] || [[ "$ARCH" = "aarch64" ]]; then
     FLUTTER_ARCH="arm64"
     ARCH="arm64"
 else
@@ -44,7 +44,7 @@ for cmd in flutter dpkg-deb gpg sha512sum; do
         || { echo >&2 "  ERROR: '$cmd' not found. Please install it."; exit 1; }
 done
 
-if [ ! -f "${SCRIPT_DIR}/assets/witnessprod.png" ]; then
+if [[ ! -f "${SCRIPT_DIR}/assets/witnessprod.png" ]]; then
     echo >&2 "  ERROR: assets/witnessprod.png not found. Cannot build icons."
     exit 1
 fi
@@ -74,16 +74,16 @@ echo "    Version  : ${VERSION}  (DEB: ${DEB_VERSION})"
 echo "==> Building Flutter Linux release..."
 
 # Fix clang++ linker issue on some arm64/Linux environments
-if [ -d "/usr/lib/gcc/aarch64-linux-gnu/13" ]; then
+if [[ -d "/usr/lib/gcc/aarch64-linux-gnu/13" ]]; then
     export LIBRARY_PATH="/usr/lib/gcc/aarch64-linux-gnu/13:${LIBRARY_PATH:-}"
 fi
-if [ -d "/usr/include/c++/13" ]; then
+if [[ -d "/usr/include/c++/13" ]]; then
     export CPLUS_INCLUDE_PATH="/usr/include/c++/13:/usr/include/aarch64-linux-gnu/c++/13:${CPLUS_INCLUDE_PATH:-}"
 fi
 
 flutter build linux --release
 
-if [ ! -d "${BUILD_DIR}" ]; then
+if [[ ! -d "${BUILD_DIR}" ]]; then
     echo >&2 "  ERROR: Build output not found at: ${BUILD_DIR}"
     exit 1
 fi
@@ -164,7 +164,7 @@ StartupNotify=true
 DESKTOP
 
 # ── Documentation ─────────────────────────────────────────────────────────────
-if [ -f "${SCRIPT_DIR}/LICENSE" ]; then
+if [[ -f "${SCRIPT_DIR}/LICENSE" ]]; then
     cp "${SCRIPT_DIR}/LICENSE" "${DEB_ROOT}/usr/share/doc/${PKG_NAME}/copyright"
 fi
 
@@ -226,7 +226,7 @@ DEB_FILE="${ARTIFACTS_DIR}/${DEB_FILENAME}"
 
 dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${DEB_FILE}"
 
-if [ ! -f "${DEB_FILE}" ]; then
+if [[ ! -f "${DEB_FILE}" ]]; then
     echo >&2 "  ERROR: DEB file was not produced."
     exit 1
 fi
@@ -273,9 +273,9 @@ true push origin "v${DEB_VERSION}" 2>/dev/null \
     || echo "    Tag already pushed — continuing"
 
 cp "${DEB_FILE}" "${RELEASE_DIR}/"
-[ -f "${DEB_FILE}.asc" ] && cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
+[[ -f "${DEB_FILE}.asc" ]] && cp "${DEB_FILE}.asc" "${RELEASE_DIR}/"
 cp "${DEB_FILE}.sha512" "${RELEASE_DIR}/"
-[ -f "${ARTIFACTS_DIR}/chuck_pubkey.asc" ] && cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
+[[ -f "${ARTIFACTS_DIR}/chuck_pubkey.asc" ]] && cp "${ARTIFACTS_DIR}/chuck_pubkey.asc" "${RELEASE_DIR}/pubkey.asc"
 
 RELEASE_NOTES="## Witness v${DEB_VERSION} — Linux Security Auditor
 
@@ -331,13 +331,13 @@ else
     echo "    Release v${DEB_VERSION} created"
 fi
 
-if [ -f LICENSE ]; then
+if [[ -f LICENSE ]]; then
     cp LICENSE "${RELEASE_DIR}/"
 fi
-if [ -f README.md ]; then
+if [[ -f README.md ]]; then
     cp README.md "${RELEASE_DIR}/"
 fi
-if [ -f Audit/sbom.json ]; then
+if [[ -f Audit/sbom.json ]]; then
     cp Audit/sbom.json "${RELEASE_DIR}/"
 fi
 
