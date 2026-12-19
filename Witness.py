@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 
 BASELINE_FILE = '/etc/witness_baseline.json'
 BLACKLIST = {'nc', 'nmap', 'john', 'hydra', 'sqlmap', 'wireshark', 'tcpdump'}
+CRITICAL_PROCESS_NAMES = {'systemd', 'init', 'sshd', 'dbus-daemon', 'login',
+                          'systemd-logind', 'polkitd', 'getty', 'agetty'}
 
 try:
     import spwd
@@ -141,18 +143,18 @@ def check_root_processes():
             if proc_key not in baseline_set:
                 started_late = proc_info['create_time'] > (system_boot_time + 300)
                 
-                    if started_late:
-                        display_cmd = proc_info['cmdline'] if len(proc_info['cmdline']) > 0 else proc_info['exe']
-                        msg = f"New root process not in baseline: {display_cmd}"
-                        anomalies.append({
-                            "pid": proc_info['pid'],
-                            "type": "Anomalous Root Process",
-                            "process": proc_info['name'],
-                            "process_key": proc_key,
-                            "details": msg,
-                            "cmdline": proc_info['cmdline']
-                        })
-                        logging.warning(msg)
+                if started_late:
+                    display_cmd = proc_info['cmdline'] if len(proc_info['cmdline']) > 0 else proc_info['exe']
+                    msg = f"New root process not in baseline: {display_cmd}"
+                    anomalies.append({
+                        "pid": proc_info['pid'],
+                        "type": "Anomalous Root Process",
+                        "process": proc_info['name'],
+                        "process_key": proc_key,
+                        "details": msg,
+                        "cmdline": proc_info['cmdline']
+                    })
+                    logging.warning(msg)
 
     return {
         "count": len(current_processes),
@@ -262,8 +264,29 @@ def get_users_and_groups():
 def isolate_rogue_process(pid, do_kill=False):
     import shutil
     try:
+        pid = int(pid)
+
+        # Never signal PID 0/1 (kernel / init).
+        if pid <= 1:
+            return {"status": "error", "message": f"Refusing to isolate protected PID {pid}."}
+
+        # Only isolate a PID that is currently flagged as an anomaly.
+        scan = check_root_processes()
+        if not any(a.get('pid') == pid for a in scan.get('anomalies', [])):
+            logging.error(f"QUARANTINE REFUSED: PID {pid} is not a current anomaly.")
+            return {"status": "error", "message": f"PID {pid} is not a current anomaly; refusing to isolate."}
+
+        # Refuse to signal critical system processes.
+        try:
+            proc_name = psutil.Process(pid).name()
+        except Exception as e:
+            return {"status": "error", "message": f"Could not verify PID {pid}: {str(e)}"}
+        if proc_name in CRITICAL_PROCESS_NAMES:
+            logging.error(f"QUARANTINE REFUSED: PID {pid} ({proc_name}) is a critical system process.")
+            return {"status": "error", "message": f"Refusing to isolate critical system process {proc_name} (PID {pid})."}
+
         # Pause process instantly
-        os.kill(int(pid), signal.SIGSTOP)
+        os.kill(pid, signal.SIGSTOP)
         
         # Sandbox the executable
         sandbox_dir = '/opt/witness_sandbox'
@@ -282,7 +305,7 @@ def isolate_rogue_process(pid, do_kill=False):
             
         # Destroy if requested
         if do_kill:
-            os.kill(int(pid), signal.SIGKILL)
+            os.kill(pid, signal.SIGKILL)
             evidence_msg += " and process SIGKILL terminated."
             
         logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")    
