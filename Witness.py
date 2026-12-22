@@ -6,6 +6,7 @@ import re
 import sys
 import json
 import pwd
+import grp
 import stat
 import argparse
 from datetime import datetime, timedelta
@@ -176,7 +177,8 @@ def _process_anomaly(proc_info, proc_key, kind, msg):
         "process": proc_info['name'],
         "process_key": proc_key,
         "details": msg,
-        "cmdline": proc_info['cmdline']
+        "cmdline": proc_info['cmdline'],
+        "quarantinable": _is_quarantine_candidate(kind, proc_info['exe'])
     }
 
 
@@ -397,20 +399,55 @@ def get_users_and_groups():
     }
 
 SANDBOX_DIR = '/opt/witness_sandbox'
-# A critical system process lives in one of these root-owned directories. The
-# process name alone is chosen by whoever runs the program, so it proves nothing.
-SYSTEM_EXE_PREFIXES = ('/usr/sbin/', '/usr/bin/', '/sbin/', '/bin/',
-                       '/usr/lib/systemd/', '/lib/systemd/', '/usr/libexec/',
-                       '/usr/lib/polkit-1/')
-
-
 class IsolationRefused(Exception):
     """The quarantine request failed a safety check; nothing was signalled."""
 
 
+def _is_untrusted_location(exe):
+    """True when exe sits somewhere an unprivileged user could have put it.
+
+    Walks the path from the top: if the file or any directory on the way is not
+    owned by root, or is writable by everyone, a user could have planted or swapped
+    the program. Symlinks are skipped (the path of a running process is already
+    resolved), and the walk stops at the first component that does not exist, for
+    example a deleted binary, judging the part that is there."""
+    path = '/'
+    for part in (piece for piece in exe.split('/') if piece):
+        path = os.path.join(path, part)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            break
+        if stat.S_ISLNK(info.st_mode):
+            continue
+        if info.st_uid != 0 or info.st_mode & 0o002:
+            return True
+    return False
+
+
 def _is_protected_process(name, exe):
-    """True for a critical system process: a protected name AND a system executable path."""
-    return name in CRITICAL_PROCESS_NAMES and exe.startswith(SYSTEM_EXE_PREFIXES)
+    """True for a critical system process: a protected name that does not run from a
+    location a user could have written to.
+
+    The name alone is chosen by whoever runs the program, so a rogue binary called
+    'sshd' in a user-writable place is NOT protected. But the guard fails closed: a
+    genuine service at a non-standard path (/opt, snap, Nix) or with an unreadable
+    executable path stays protected, because only an untrusted location proves it is
+    not the real one."""
+    if name not in CRITICAL_PROCESS_NAMES:
+        return False
+    return exe == '' or not _is_untrusted_location(exe)
+
+
+def _is_quarantine_candidate(kind, exe):
+    """True when a flagged process may be quarantined (frozen or killed).
+
+    A process is flagged whenever it is not in the baseline, which includes a
+    legitimate daemon installed after the baseline was taken. Only a blacklisted
+    tool, a program in an untrusted location, or one with no recoverable executable
+    (in-memory only) can be quarantined. Anything else is reported for the operator
+    to investigate by hand."""
+    return kind == "Blacklisted" or exe == '' or _is_untrusted_location(exe)
 
 
 def _process_identity(proc):
@@ -433,6 +470,10 @@ def _verify_flagged_process(pid):
     flagged = next((a for a in anomalies if a.get('pid') == pid), None)
     if flagged is None:
         raise IsolationRefused(f"PID {pid} is not a current anomaly; refusing to isolate.")
+    if not flagged.get('quarantinable'):
+        raise IsolationRefused(
+            f"PID {pid} is flagged but not eligible for quarantine (it runs from a system "
+            "location and is not blacklisted). Investigate it by hand.")
     try:
         proc = psutil.Process(pid)
         name, exe = _process_identity(proc)
@@ -458,6 +499,26 @@ def _sandbox_binary(pid):
     return f"Binary isolated to {sandbox_file}"
 
 
+def _resume_after_failure(proc, pid):
+    """Un-freezes a process whose quarantine failed part-way."""
+    try:
+        proc.resume()
+        logging.warning(f"QUARANTINE ABORTED: PID {pid} resumed after the evidence copy failed.")
+    except psutil.Error:
+        logging.error(f"QUARANTINE ABORTED: PID {pid} could not be resumed; run 'kill -CONT {pid}'.")
+
+
+def _freeze_and_collect(proc, pid):
+    """Freezes proc and copies its executable. A failure part-way resumes it, so a
+    process is never left frozen without the evidence that justified freezing it."""
+    proc.suspend()
+    try:
+        return _sandbox_binary(pid)
+    except Exception:
+        _resume_after_failure(proc, pid)
+        raise
+
+
 def isolate_rogue_process(pid, do_kill=False):
     try:
         pid = int(pid)
@@ -469,8 +530,7 @@ def isolate_rogue_process(pid, do_kill=False):
         proc = _verify_flagged_process(pid)
 
         # Signals go through the verified process object, which refuses a recycled PID.
-        proc.suspend()
-        evidence_msg = _sandbox_binary(pid)
+        evidence_msg = _freeze_and_collect(proc, pid)
         if do_kill:
             proc.kill()
             evidence_msg += " and process SIGKILL terminated."
@@ -486,13 +546,33 @@ def isolate_rogue_process(pid, do_kill=False):
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
+def _group_is_private(gid, user):
+    """True when the group has no member except the user (a normal per-user group)."""
+    try:
+        members = [name for name in grp.getgrgid(gid).gr_mem if name != user.pw_name]
+    except KeyError:
+        return False
+    if members:
+        return False
+    return all(entry.pw_gid != gid or entry.pw_uid == user.pw_uid for entry in pwd.getpwall())
+
+
+def _shared_dir_is_safe(info, user):
+    """A directory shared with other programs (like ~/.config) is safe when nobody
+    but its owner can write to it. A group-writable one is accepted only when the
+    group is the user's own private group, which is the default on many systems."""
+    if info.st_mode & 0o002:
+        return False
+    return not info.st_mode & 0o020 or _group_is_private(info.st_gid, user)
+
+
 def _open_private_subdir(name, parent_fd, user, owned_by_witness=False):
     """Opens (creating mode 0700 if needed) a real directory under parent_fd without
     following symlinks, and checks that the invoking user or root owns it.
 
-    A directory anyone can write to is refused. When the directory is Witness's own
-    (owned_by_witness), a group-writable one is tightened to 0700 instead, because
-    a member of the user's group could otherwise delete or swap the snapshots."""
+    Witness's own directory (owned_by_witness) is tightened to 0700 when it is
+    group-writable. A shared parent that another user could write to is refused,
+    because that user could rename or swap the directory below it."""
     try:
         os.mkdir(name, 0o700, dir_fd=parent_fd)
         if _is_root():
@@ -504,11 +584,12 @@ def _open_private_subdir(name, parent_fd, user, owned_by_witness=False):
     if info.st_uid not in (0, user.pw_uid):
         os.close(fd)
         raise PermissionError(f"{name} is not owned by the invoking user")
-    if owned_by_witness and info.st_mode & 0o077:
-        os.fchmod(fd, 0o700)
-    elif info.st_mode & 0o002:
+    if owned_by_witness:
+        if info.st_mode & 0o077:
+            os.fchmod(fd, 0o700)
+    elif not _shared_dir_is_safe(info, user):
         os.close(fd)
-        raise PermissionError(f"{name} is writable by everyone")
+        raise PermissionError(f"{name} is writable by other users")
     return fd
 
 

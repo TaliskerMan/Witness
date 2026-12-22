@@ -60,12 +60,24 @@ Behaviour changes are marked **(behaviour change)**.
   - **Quarantine cannot hit a recycled PID.** Signals go through the verified
     `psutil.Process` object (which refuses a reused PID), and the process must still
     have the name and executable that were flagged.
-  - **A critical system process is recognised by name AND system path**
-    (`/usr/sbin`, `/usr/lib/systemd`, ...), not by name alone, so a rogue program
-    renamed `sshd` can be quarantined. **(behaviour change)**
+  - **A critical system process is protected unless it runs from an untrusted
+    location.** A location is untrusted when the program, or any directory on the way
+    to it, is not owned by root or is writable by everyone (so `/tmp`, `/home` and a
+    user's own folders all count). A rogue program called `sshd` there can be
+    quarantined, but a genuine service at any other root-owned path (`/opt`, snap,
+    Nix) or with an unreadable path stays protected: the guard fails closed.
+    **(behaviour change)**
   - **The 300-second boot grace period is gone**: a root process missing from the
     baseline is flagged whenever it started. **(behaviour change)** This may flag
     legitimate services that start late after an update, until they are accepted.
+  - **Only some flagged processes can be quarantined.** A flagged process is
+    quarantinable when it is on the blacklist, runs from an untrusted location, or
+    has no recoverable executable. A flagged daemon that runs from a system location
+    is reported but must be investigated by hand, so one click cannot freeze or kill a
+    legitimate service. **(behaviour change)**
+  - **A failed evidence copy resumes the process** instead of leaving it frozen.
+  - **A group-writable `~/.config` is refused** unless the group is the user's own
+    private group, so another user cannot swap the snapshot folder beneath it.
 - Finding 9 (SIGKILL of any process) was already fixed by the merged remediation
   in PR #1; it closes on the next Hunter scan.
 - **sysctl fixes no longer erase each other:** each sysctl remediation now writes

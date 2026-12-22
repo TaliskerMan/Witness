@@ -381,7 +381,17 @@ class BaselineWithoutGraceTests(unittest.TestCase):
         self.assertEqual(result["anomalies"][0]["process_key"], "evil::/x/evil")
 
 
+def fake_untrusted(exe):
+    """Stands in for _is_untrusted_location, so these tests do not depend on the real filesystem."""
+    return exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/home/"))
+
+
 class IsolationTests(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(W, "_is_untrusted_location", side_effect=fake_untrusted)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def fake_proc(self, name="rogue", exe="/tmp/rogue", suspend_error=None):
         proc = mock.Mock()
         proc.name.return_value = name
@@ -390,8 +400,10 @@ class IsolationTests(unittest.TestCase):
             proc.suspend.side_effect = suspend_error
         return proc
 
-    def run_isolate(self, pid, proc, flagged_key="rogue::/tmp/rogue", flagged_pid=4242, do_kill=True):
-        scan = {"anomalies": [{"pid": flagged_pid, "process_key": flagged_key}]}
+    def run_isolate(self, pid, proc, flagged_key="rogue::/tmp/rogue", flagged_pid=4242, do_kill=True,
+                    quarantinable=True):
+        scan = {"anomalies": [{"pid": flagged_pid, "process_key": flagged_key,
+                               "quarantinable": quarantinable}]}
         with mock.patch.object(W, "check_root_processes", return_value=scan), \
                 mock.patch.object(W.psutil, "Process", return_value=proc), \
                 mock.patch.object(W, "_sandbox_binary", return_value="Binary isolated"):
@@ -440,7 +452,7 @@ class IsolationTests(unittest.TestCase):
         proc.kill.assert_not_called()
 
     def test_a_process_that_vanished_cannot_be_verified(self):
-        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue"}]}
+        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue", "quarantinable": True}]}
         with mock.patch.object(W, "check_root_processes", return_value=scan), \
                 mock.patch.object(W.psutil, "Process", side_effect=W.psutil.NoSuchProcess(4242)):
             result = W.isolate_rogue_process(4242, True)
@@ -455,25 +467,207 @@ class IsolationTests(unittest.TestCase):
         proc.suspend.assert_not_called()
 
     def test_a_rogue_program_named_like_a_system_process_is_not_protected(self):
-        for exe in ("/tmp/sshd", "/home/mallory/sshd", "/dev/shm/x/sshd", ""):
+        for exe in ("/tmp/sshd", "/home/mallory/sshd", "/dev/shm/x/sshd", "/var/tmp/sshd"):
             proc = self.fake_proc(name="sshd", exe=exe)
             result = self.run_isolate(4242, proc, flagged_key=f"sshd::{exe}")
             self.assertEqual(result["status"], "success", exe)
             proc.suspend.assert_called_once()
 
-    def test_protected_check_needs_both_name_and_system_path(self):
+    def test_a_genuine_service_at_a_non_standard_path_stays_protected(self):
+        """The guard fails closed: only a user-writable location proves a name is spoofed."""
+        for exe in ("/opt/openssh/sbin/sshd", "/nix/store/abc-openssh/bin/sshd",
+                    "/snap/core/current/usr/sbin/sshd", "/usr/lib/openssh/sshd-session"):
+            proc = self.fake_proc(name="sshd", exe=exe)
+            result = self.run_isolate(4242, proc, flagged_key=f"sshd::{exe}")
+            self.assertEqual(result["status"], "error", exe)
+            proc.suspend.assert_not_called()
+
+    def test_a_critical_name_with_an_unreadable_path_stays_protected(self):
+        proc = self.fake_proc(name="sshd", exe="")
+        result = self.run_isolate(4242, proc, flagged_key="sshd::")
+        self.assertEqual(result["status"], "error")
+        proc.suspend.assert_not_called()
+
+    def test_protected_check_rules(self):
         self.assertTrue(W._is_protected_process("systemd", "/usr/lib/systemd/systemd"))
+        self.assertTrue(W._is_protected_process("systemd", "/opt/x/systemd"))
+        self.assertTrue(W._is_protected_process("sshd", ""))
         self.assertFalse(W._is_protected_process("systemd", "/tmp/systemd"))
         self.assertFalse(W._is_protected_process("nc", "/usr/bin/nc"))
-        self.assertFalse(W._is_protected_process("sshd", "/opt/sshd"))
-        self.assertFalse(W._is_protected_process("sshd", "/usr/sbinx/sshd"))  # prefix needs the slash
+        self.assertFalse(W._is_protected_process("nc", ""))
 
-    def test_an_unreadable_exe_path_does_not_make_a_process_protected(self):
+    def test_an_unreadable_exe_path_is_reported_as_empty(self):
         proc = mock.Mock()
         proc.name.return_value = "sshd"
         proc.exe.side_effect = W.psutil.AccessDenied(1)
         self.assertEqual(W._process_identity(proc), ("sshd", ""))
-        self.assertFalse(W._is_protected_process("sshd", ""))
+
+    def test_a_flagged_legitimate_daemon_is_not_quarantinable(self):
+        """Removing the boot grace flags every unbaselined daemon, but a daemon that runs
+        from a system location must not be freezable by one click."""
+        proc = self.fake_proc(name="mydaemon", exe="/usr/sbin/mydaemon")
+        result = self.run_isolate(4242, proc, flagged_key="mydaemon::/usr/sbin/mydaemon",
+                                  quarantinable=False)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("not eligible for quarantine", result["message"])
+        proc.suspend.assert_not_called()
+        proc.kill.assert_not_called()
+
+    def test_quarantine_candidates(self):
+        self.assertTrue(W._is_quarantine_candidate("Blacklisted", "/usr/bin/nc"))
+        self.assertTrue(W._is_quarantine_candidate("Anomalous Root Process", "/tmp/x"))
+        self.assertTrue(W._is_quarantine_candidate("Anomalous Root Process", "/home/u/.cache/x"))
+        self.assertTrue(W._is_quarantine_candidate("Anomalous Root Process", ""))
+        self.assertFalse(W._is_quarantine_candidate("Anomalous Root Process", "/usr/sbin/cron"))
+        self.assertFalse(W._is_quarantine_candidate("Anomalous Root Process", "/opt/app/bin/app"))
+
+    def test_the_anomaly_record_carries_the_flag(self):
+        info = {"pid": 7, "name": "x", "exe": "/tmp/x", "cmdline": "x"}
+        self.assertTrue(W._process_anomaly(info, "x::/tmp/x", "Anomalous Root Process", "m")["quarantinable"])
+        info["exe"] = "/usr/sbin/x"
+        self.assertFalse(W._process_anomaly(info, "x::/usr/sbin/x", "Anomalous Root Process", "m")["quarantinable"])
+
+    def test_a_failed_evidence_copy_resumes_the_frozen_process(self):
+        proc = self.fake_proc()
+        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue", "quarantinable": True}]}
+        with mock.patch.object(W, "check_root_processes", return_value=scan), \
+                mock.patch.object(W.psutil, "Process", return_value=proc), \
+                mock.patch.object(W, "_sandbox_binary", side_effect=OSError("disk full")):
+            result = W.isolate_rogue_process(4242, True)
+        self.assertEqual(result["status"], "error")
+        proc.suspend.assert_called_once()
+        proc.resume.assert_called_once()
+        proc.kill.assert_not_called()
+
+    def test_if_resuming_also_fails_the_error_is_still_reported(self):
+        proc = self.fake_proc()
+        proc.resume.side_effect = W.psutil.NoSuchProcess(4242)
+        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue", "quarantinable": True}]}
+        with mock.patch.object(W, "check_root_processes", return_value=scan), \
+                mock.patch.object(W.psutil, "Process", return_value=proc), \
+                mock.patch.object(W, "_sandbox_binary", side_effect=OSError("disk full")):
+            result = W.isolate_rogue_process(4242, False)
+        self.assertEqual(result["status"], "error")
+
+
+class SharedDirectoryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.home.mkdir()
+        patch = mock.patch.object(W, "get_real_user", return_value=fake_user(self.home))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_config(self, mode):
+        config = self.home / ".config"
+        config.mkdir()
+        config.chmod(mode)
+
+    def test_group_writable_config_with_a_shared_group_is_refused(self):
+        self.make_config(0o775)
+        with mock.patch.object(W, "_group_is_private", return_value=False):
+            with self.assertRaises(PermissionError):
+                W.save_snapshot({"k": "v"})
+        self.assertFalse((self.home / ".config" / "witness_snapshots").exists())
+
+    def test_group_writable_config_with_a_private_group_is_accepted(self):
+        self.make_config(0o775)
+        with mock.patch.object(W, "_group_is_private", return_value=True):
+            path = W.save_snapshot({"k": "v"})
+        self.assertTrue(os.path.exists(path))
+
+    def test_config_only_the_owner_can_write_is_accepted_without_a_group_check(self):
+        self.make_config(0o755)
+        with mock.patch.object(W, "_group_is_private", side_effect=AssertionError("not needed")):
+            self.assertTrue(os.path.exists(W.save_snapshot({"k": "v"})))
+
+    def test_world_writable_config_is_always_refused(self):
+        self.make_config(0o777)
+        with mock.patch.object(W, "_group_is_private", return_value=True):
+            with self.assertRaises(PermissionError):
+                W.save_snapshot({"k": "v"})
+
+    def test_group_is_private_rules(self):
+        user = fake_user(self.home)
+        accounts = [SimpleNamespace(pw_gid=50, pw_uid=user.pw_uid),
+                    SimpleNamespace(pw_gid=60, pw_uid=user.pw_uid + 1)]
+        with mock.patch.object(W.pwd, "getpwall", return_value=accounts):
+            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=[])):
+                self.assertTrue(W._group_is_private(50, user))       # only the user has it
+                self.assertFalse(W._group_is_private(60, user))      # another account's primary group
+            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=["tester"])):
+                self.assertTrue(W._group_is_private(50, user))       # the user alone is listed
+            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=["tester", "bob"])):
+                self.assertFalse(W._group_is_private(50, user))      # another member
+            with mock.patch.object(W.grp, "getgrgid", side_effect=KeyError(50)):
+                self.assertFalse(W._group_is_private(50, user))      # unknown group
+
+
+class UntrustedLocationTests(unittest.TestCase):
+    """_is_untrusted_location reads file ownership and permissions. A fake lstat keeps
+    these tests independent of the machine they run on."""
+
+    ROOT_DIR = (0, 0o40755)
+    ROOT_FILE = (0, 0o100755)
+
+    def lstat(self, table):
+        def fake(path):
+            if path not in table:
+                raise FileNotFoundError(path)
+            uid, mode = table[path]
+            return SimpleNamespace(st_uid=uid, st_mode=mode)
+        return fake
+
+    def check(self, exe, table):
+        with mock.patch.object(W.os, "lstat", side_effect=self.lstat(table)):
+            return W._is_untrusted_location(exe)
+
+    def test_a_root_owned_chain_is_trusted(self):
+        table = {"/usr": self.ROOT_DIR, "/usr/sbin": self.ROOT_DIR, "/usr/sbin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/usr/sbin/sshd", table))
+
+    def test_a_non_standard_root_owned_path_is_trusted(self):
+        table = {"/opt": self.ROOT_DIR, "/opt/openssh": self.ROOT_DIR, "/opt/openssh/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/opt/openssh/sshd", table))
+
+    def test_a_world_writable_directory_in_the_path_is_untrusted(self):
+        sticky_world_writable = (0, 0o41777)
+        table = {"/shared": sticky_world_writable, "/shared/sshd": self.ROOT_FILE}
+        self.assertTrue(self.check("/shared/sshd", table))
+
+    def test_a_directory_owned_by_a_user_is_untrusted(self):
+        table = {"/srv": self.ROOT_DIR, "/srv/mallory": (1000, 0o40755), "/srv/mallory/sshd": (1000, 0o100755)}
+        self.assertTrue(self.check("/srv/mallory/sshd", table))
+
+    def test_a_file_owned_by_a_user_in_a_root_directory_is_untrusted(self):
+        table = {"/opt": self.ROOT_DIR, "/opt/x": (1000, 0o100755)}
+        self.assertTrue(self.check("/opt/x", table))
+
+    def test_symlinks_are_skipped(self):
+        symlink = (0, 0o120777)  # symlinks always look world-writable
+        table = {"/bin": symlink, "/bin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/bin/sshd", table))
+
+    def test_a_deleted_binary_is_judged_by_the_part_that_exists(self):
+        table = {"/shared": (0, 0o41777)}
+        self.assertTrue(self.check("/shared/sshd (deleted)", table))
+        self.assertFalse(self.check("/usr/sbin/sshd (deleted)", {"/usr": self.ROOT_DIR, "/usr/sbin": self.ROOT_DIR}))
+
+    def test_group_writable_root_owned_directories_are_still_trusted(self):
+        table = {"/usr": self.ROOT_DIR, "/usr/local": (0, 0o42775), "/usr/local/sbin": (0, 0o42775),
+                 "/usr/local/sbin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/usr/local/sbin/sshd", table))
+
+    @unittest.skipIf(os.getuid() == 0, "a root-owned temporary folder would look trusted")
+    def test_a_real_folder_owned_by_the_current_user_is_untrusted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "sshd"
+            exe.write_text("x")
+            self.assertTrue(W._is_untrusted_location(str(exe)))
 
 
 if __name__ == "__main__":
