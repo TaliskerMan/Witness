@@ -531,7 +531,7 @@ def _freeze_and_collect(proc, pid):
         raise
 
 
-def _kill_frozen(proc, pid):
+def _kill_frozen(proc):
     """SIGKILLs a frozen process. Returns (killed, note); on failure the process stays frozen."""
     try:
         proc.kill()
@@ -555,7 +555,7 @@ def isolate_rogue_process(pid, do_kill=False):
         # Signals go through the verified process object, which refuses a recycled PID.
         evidence_msg = _freeze_and_collect(proc, pid)
         if do_kill:
-            killed, note = _kill_frozen(proc, pid)
+            killed, note = _kill_frozen(proc)
             evidence_msg += note
             if not killed:
                 logging.error(f"QUARANTINE INCOMPLETE: PID {pid} frozen, {evidence_msg}")
@@ -572,7 +572,7 @@ def isolate_rogue_process(pid, do_kill=False):
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
-def _shared_dir_is_safe(info, user):
+def _shared_dir_is_safe(info):
     """A directory shared with other programs (like ~/.config) is safe only when
     nobody but its owner can write to it. Group membership is never trusted: group
     lists do not show every account that holds a group (a primary group has no
@@ -601,7 +601,7 @@ def _open_private_subdir(name, parent_fd, user, owned_by_witness=False):
     if owned_by_witness:
         if info.st_mode & 0o077:
             os.fchmod(fd, 0o700)
-    elif not _shared_dir_is_safe(info, user):
+    elif not _shared_dir_is_safe(info):
         os.close(fd)
         raise PermissionError(f"{name} is writable by other users")
     return fd
@@ -618,7 +618,7 @@ def save_snapshot(data):
     opened = [home_fd]
     try:
         home_info = os.fstat(home_fd)
-        if home_info.st_uid not in (0, user.pw_uid) or not _shared_dir_is_safe(home_info, user):
+        if home_info.st_uid not in (0, user.pw_uid) or not _shared_dir_is_safe(home_info):
             raise PermissionError("the home directory is owned by someone else or writable by other users")
         config_fd = _open_private_subdir('.config', home_fd, user)
         opened.append(config_fd)

@@ -650,9 +650,9 @@ class SharedDirectoryTests(unittest.TestCase):
 
     def test_shared_dir_rule(self):
         mode = lambda m: SimpleNamespace(st_mode=m)
-        self.assertTrue(W._shared_dir_is_safe(mode(0o40755), None))
-        self.assertFalse(W._shared_dir_is_safe(mode(0o40775), None))
-        self.assertFalse(W._shared_dir_is_safe(mode(0o40757), None))
+        self.assertTrue(W._shared_dir_is_safe(mode(0o40755)))
+        self.assertFalse(W._shared_dir_is_safe(mode(0o40775)))
+        self.assertFalse(W._shared_dir_is_safe(mode(0o40757)))
 
 
 class UntrustedLocationTests(unittest.TestCase):
