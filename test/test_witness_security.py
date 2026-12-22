@@ -129,7 +129,7 @@ class RealUserTests(unittest.TestCase):
             self.assertEqual(W.get_real_user().pw_uid, os.geteuid())
 
     def test_root_login_uid_unset_uid_and_unknown_uid_fall_back(self):
-        for value in (0, W.UNSET_LOGINUID, None, 4294967294, 999999):
+        for value in (0, W.UNSET_LOGINUID, None, unused_uid()):
             with mock.patch.object(W, "_is_root", return_value=True), \
                     mock.patch.object(W, "_login_uid", return_value=value):
                 self.assertEqual(W.get_real_user().pw_uid, os.geteuid(), value)
@@ -146,6 +146,16 @@ class RealUserTests(unittest.TestCase):
 def pwd_name(uid):
     import pwd
     return pwd.getpwuid(uid).pw_name
+
+
+def unused_uid():
+    """A user id that no account on this machine has (macOS even has one at 4294967294)."""
+    import pwd
+    used = {entry.pw_uid for entry in pwd.getpwall()}
+    candidate = 900000
+    while candidate in used:
+        candidate += 1
+    return candidate
 
 
 class AllowlistTests(unittest.TestCase):
