@@ -9,6 +9,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security / Fixed (Hunter re-scan 5)
+- Quarantine: a failed or interrupted freeze (including Ctrl-C) now always resumes the process. If the resume itself fails, the report says the process is still frozen and gives the `kill -CONT` command.
+- Quarantine: a failed SIGKILL after a successful freeze is reported as "frozen, kill failed" instead of total failure; a process that already exited counts as success.
+- Snapshots: the invoking user's home, `~/.config` and Witness's own directory are refused when group- or world-writable. The private-group exception and group-membership lookup were removed because group lists cannot show every account that holds a group.
+
+### Known design trade-offs (not fixed)
+- Quarantine eligibility (`_is_quarantine_candidate`, `_is_protected_process`, `_is_untrusted_location`) is a heuristic. Tightening it risks killing legitimate root daemons; loosening it lets a rogue process evade quarantine. Isolation stays an explicit operator action on a verified, currently flagged process.
+- With no boot grace period, legitimately late-starting services are flagged until they are baselined.
+
 ### Security / Fixed
 Fixes for the 16 findings raised by SonarQube Hunter Agent (2026-12-18 scan).
 Behaviour changes are marked **(behaviour change)**.

@@ -233,6 +233,7 @@ class SnapshotTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "home"
         self.home.mkdir()
+        self.home.chmod(0o755)
         self.user = fake_user(self.home)
         patch = mock.patch.object(W, "get_real_user", return_value=self.user)
         patch.start()
@@ -539,15 +540,61 @@ class IsolationTests(unittest.TestCase):
         proc.resume.assert_called_once()
         proc.kill.assert_not_called()
 
-    def test_if_resuming_also_fails_the_error_is_still_reported(self):
-        proc = self.fake_proc()
-        proc.resume.side_effect = W.psutil.NoSuchProcess(4242)
+    def isolate_with_copy_error(self, proc, error, do_kill=False):
         scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue", "quarantinable": True}]}
         with mock.patch.object(W, "check_root_processes", return_value=scan), \
                 mock.patch.object(W.psutil, "Process", return_value=proc), \
-                mock.patch.object(W, "_sandbox_binary", side_effect=OSError("disk full")):
-            result = W.isolate_rogue_process(4242, False)
+                mock.patch.object(W, "_sandbox_binary", side_effect=error):
+            return W.isolate_rogue_process(4242, do_kill)
+
+    def test_if_resuming_also_fails_the_report_says_the_process_is_still_frozen(self):
+        proc = self.fake_proc()
+        proc.resume.side_effect = W.psutil.AccessDenied(4242)
+        result = self.isolate_with_copy_error(proc, OSError("disk full"))
         self.assertEqual(result["status"], "error")
+        self.assertIn("still FROZEN", result["message"])
+        self.assertIn("kill -CONT 4242", result["message"])
+        self.assertIn("disk full", result["message"])
+
+    def test_if_the_process_vanished_nothing_is_left_frozen(self):
+        proc = self.fake_proc()
+        proc.resume.side_effect = W.psutil.NoSuchProcess(4242)
+        result = self.isolate_with_copy_error(proc, OSError("disk full"))
+        self.assertEqual(result["status"], "error")
+        self.assertNotIn("FROZEN", result["message"])
+
+    def test_an_interrupt_during_the_freeze_resumes_the_process_and_propagates(self):
+        proc = self.fake_proc()
+        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue", "quarantinable": True}]}
+        with mock.patch.object(W, "check_root_processes", return_value=scan), \
+                mock.patch.object(W.psutil, "Process", return_value=proc), \
+                mock.patch.object(W, "_sandbox_binary", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                W.isolate_rogue_process(4242, True)
+        proc.resume.assert_called_once()
+        proc.kill.assert_not_called()
+
+    def test_an_interrupt_during_suspend_itself_also_resumes(self):
+        proc = self.fake_proc(suspend_error=KeyboardInterrupt())
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_isolate(4242, proc)
+        proc.resume.assert_called_once()
+
+    def test_a_kill_failure_after_the_freeze_is_reported_accurately(self):
+        proc = self.fake_proc()
+        proc.kill.side_effect = W.psutil.AccessDenied(4242)
+        result = self.run_isolate(4242, proc)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("frozen", result["message"])
+        self.assertIn("SIGKILL FAILED", result["message"])
+        proc.resume.assert_not_called()
+
+    def test_a_process_that_exits_before_the_kill_is_a_success(self):
+        proc = self.fake_proc()
+        proc.kill.side_effect = W.psutil.NoSuchProcess(4242)
+        result = self.run_isolate(4242, proc)
+        self.assertEqual(result["status"], "success")
+        self.assertIn("already exited", result["message"])
 
 
 class SharedDirectoryTests(unittest.TestCase):
@@ -555,6 +602,7 @@ class SharedDirectoryTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "home"
         self.home.mkdir()
+        self.home.chmod(0o755)
         patch = mock.patch.object(W, "get_real_user", return_value=fake_user(self.home))
         patch.start()
         self.addCleanup(patch.stop)
@@ -567,44 +615,44 @@ class SharedDirectoryTests(unittest.TestCase):
         config.mkdir()
         config.chmod(mode)
 
-    def test_group_writable_config_with_a_shared_group_is_refused(self):
+    def test_group_writable_config_is_refused_whatever_the_group(self):
         self.make_config(0o775)
-        with mock.patch.object(W, "_group_is_private", return_value=False):
-            with self.assertRaises(PermissionError):
-                W.save_snapshot({"k": "v"})
+        with self.assertRaises(PermissionError):
+            W.save_snapshot({"k": "v"})
         self.assertFalse((self.home / ".config" / "witness_snapshots").exists())
 
-    def test_group_writable_config_with_a_private_group_is_accepted(self):
-        self.make_config(0o775)
-        with mock.patch.object(W, "_group_is_private", return_value=True):
-            path = W.save_snapshot({"k": "v"})
-        self.assertTrue(os.path.exists(path))
-
-    def test_config_only_the_owner_can_write_is_accepted_without_a_group_check(self):
+    def test_config_only_the_owner_can_write_is_accepted(self):
         self.make_config(0o755)
-        with mock.patch.object(W, "_group_is_private", side_effect=AssertionError("not needed")):
-            self.assertTrue(os.path.exists(W.save_snapshot({"k": "v"})))
+        self.assertTrue(os.path.exists(W.save_snapshot({"k": "v"})))
 
-    def test_world_writable_config_is_always_refused(self):
+    def test_world_writable_config_is_refused(self):
         self.make_config(0o777)
-        with mock.patch.object(W, "_group_is_private", return_value=True):
+        with self.assertRaises(PermissionError):
+            W.save_snapshot({"k": "v"})
+
+    def test_group_writable_home_is_refused(self):
+        self.home.chmod(0o775)
+        with self.assertRaises(PermissionError):
+            W.save_snapshot({"k": "v"})
+        self.assertFalse((self.home / ".config").exists())
+
+    def test_world_writable_home_is_refused(self):
+        self.home.chmod(0o777)
+        with self.assertRaises(PermissionError):
+            W.save_snapshot({"k": "v"})
+
+    def test_a_home_owned_by_someone_else_is_refused(self):
+        other = fake_user(self.home)
+        other.pw_uid = os.getuid() + 12345
+        with mock.patch.object(W, "get_real_user", return_value=other):
             with self.assertRaises(PermissionError):
                 W.save_snapshot({"k": "v"})
 
-    def test_group_is_private_rules(self):
-        user = fake_user(self.home)
-        accounts = [SimpleNamespace(pw_gid=50, pw_uid=user.pw_uid),
-                    SimpleNamespace(pw_gid=60, pw_uid=user.pw_uid + 1)]
-        with mock.patch.object(W.pwd, "getpwall", return_value=accounts):
-            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=[])):
-                self.assertTrue(W._group_is_private(50, user))       # only the user has it
-                self.assertFalse(W._group_is_private(60, user))      # another account's primary group
-            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=["tester"])):
-                self.assertTrue(W._group_is_private(50, user))       # the user alone is listed
-            with mock.patch.object(W.grp, "getgrgid", return_value=SimpleNamespace(gr_mem=["tester", "bob"])):
-                self.assertFalse(W._group_is_private(50, user))      # another member
-            with mock.patch.object(W.grp, "getgrgid", side_effect=KeyError(50)):
-                self.assertFalse(W._group_is_private(50, user))      # unknown group
+    def test_shared_dir_rule(self):
+        mode = lambda m: SimpleNamespace(st_mode=m)
+        self.assertTrue(W._shared_dir_is_safe(mode(0o40755), None))
+        self.assertFalse(W._shared_dir_is_safe(mode(0o40775), None))
+        self.assertFalse(W._shared_dir_is_safe(mode(0o40757), None))
 
 
 class UntrustedLocationTests(unittest.TestCase):

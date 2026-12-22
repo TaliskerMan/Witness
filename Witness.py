@@ -6,7 +6,6 @@ import re
 import sys
 import json
 import pwd
-import grp
 import stat
 import argparse
 from datetime import datetime, timedelta
@@ -499,24 +498,48 @@ def _sandbox_binary(pid):
     return f"Binary isolated to {sandbox_file}"
 
 
+class ResumeFailed(Exception):
+    """The process could not be un-frozen after a failed quarantine."""
+
+
 def _resume_after_failure(proc, pid):
-    """Un-freezes a process whose quarantine failed part-way."""
+    """Un-freezes a process whose quarantine failed part-way.
+
+    Raises ResumeFailed when it cannot, so the caller reports that the process is
+    still frozen instead of only the error that started the abort."""
     try:
         proc.resume()
-        logging.warning(f"QUARANTINE ABORTED: PID {pid} resumed after the evidence copy failed.")
-    except psutil.Error:
-        logging.error(f"QUARANTINE ABORTED: PID {pid} could not be resumed; run 'kill -CONT {pid}'.")
+    except psutil.NoSuchProcess:
+        return  # the process is gone, so nothing is left frozen
+    except psutil.Error as e:
+        raise ResumeFailed(f"PID {pid} is still FROZEN and could not be resumed ({e}); run 'kill -CONT {pid}'.")
+    logging.warning(f"QUARANTINE ABORTED: PID {pid} resumed.")
 
 
 def _freeze_and_collect(proc, pid):
-    """Freezes proc and copies its executable. A failure part-way resumes it, so a
-    process is never left frozen without the evidence that justified freezing it."""
-    proc.suspend()
+    """Freezes proc and copies its executable. Any failure or interruption (including
+    Ctrl-C) resumes it, so a process is never left frozen without the evidence that
+    justified freezing it."""
     try:
+        proc.suspend()
         return _sandbox_binary(pid)
-    except Exception:
-        _resume_after_failure(proc, pid)
+    except BaseException as failure:
+        try:
+            _resume_after_failure(proc, pid)
+        except ResumeFailed as stuck:
+            raise ResumeFailed(f"{stuck} The original error was: {failure}") from failure
         raise
+
+
+def _kill_frozen(proc, pid):
+    """SIGKILLs a frozen process. Returns (killed, note); on failure the process stays frozen."""
+    try:
+        proc.kill()
+    except psutil.NoSuchProcess:
+        return True, " and the process had already exited."
+    except psutil.Error as e:
+        return False, f" but SIGKILL FAILED ({e}); the process is still frozen."
+    return True, " and process SIGKILL terminated."
 
 
 def isolate_rogue_process(pid, do_kill=False):
@@ -532,8 +555,11 @@ def isolate_rogue_process(pid, do_kill=False):
         # Signals go through the verified process object, which refuses a recycled PID.
         evidence_msg = _freeze_and_collect(proc, pid)
         if do_kill:
-            proc.kill()
-            evidence_msg += " and process SIGKILL terminated."
+            killed, note = _kill_frozen(proc, pid)
+            evidence_msg += note
+            if not killed:
+                logging.error(f"QUARANTINE INCOMPLETE: PID {pid} frozen, {evidence_msg}")
+                return {"status": "error", "message": f"PID {pid} frozen. {evidence_msg}"}
 
         logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")
         return {"status": "success", "message": f"PID {pid} frozen. {evidence_msg}"}
@@ -546,24 +572,12 @@ def isolate_rogue_process(pid, do_kill=False):
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
-def _group_is_private(gid, user):
-    """True when the group has no member except the user (a normal per-user group)."""
-    try:
-        members = [name for name in grp.getgrgid(gid).gr_mem if name != user.pw_name]
-    except KeyError:
-        return False
-    if members:
-        return False
-    return all(entry.pw_gid != gid or entry.pw_uid == user.pw_uid for entry in pwd.getpwall())
-
-
 def _shared_dir_is_safe(info, user):
-    """A directory shared with other programs (like ~/.config) is safe when nobody
-    but its owner can write to it. A group-writable one is accepted only when the
-    group is the user's own private group, which is the default on many systems."""
-    if info.st_mode & 0o002:
-        return False
-    return not info.st_mode & 0o020 or _group_is_private(info.st_gid, user)
+    """A directory shared with other programs (like ~/.config) is safe only when
+    nobody but its owner can write to it. Group membership is never trusted: group
+    lists do not show every account that holds a group (a primary group has no
+    listed members), so a group-writable directory is refused."""
+    return not info.st_mode & 0o022
 
 
 def _open_private_subdir(name, parent_fd, user, owned_by_witness=False):
@@ -603,6 +617,9 @@ def save_snapshot(data):
     home_fd = os.open(user.pw_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     opened = [home_fd]
     try:
+        home_info = os.fstat(home_fd)
+        if home_info.st_uid not in (0, user.pw_uid) or not _shared_dir_is_safe(home_info, user):
+            raise PermissionError("the home directory is owned by someone else or writable by other users")
         config_fd = _open_private_subdir('.config', home_fd, user)
         opened.append(config_fd)
         snap_fd = _open_private_subdir('witness_snapshots', config_fd, user, owned_by_witness=True)
