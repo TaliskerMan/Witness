@@ -45,3 +45,6 @@ bin/
 .DS_Store
 sonar-project.properties
 .idea/
+
+# Test coverage output (flutter test --coverage)
+coverage/

@@ -255,7 +255,7 @@ class _DashboardViewState extends State<DashboardView> {
     final success = await _service.allowProcess(processKey);
     if (success) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved to your local allowlist instantly!'), backgroundColor: Colors.green));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to the root-owned allowlist.'), backgroundColor: Colors.green));
       setState(() {
         _isLoading = false;
         final rootData = _scanResult!['root_processes'];
@@ -267,7 +267,7 @@ class _DashboardViewState extends State<DashboardView> {
     } else {
       setState(() => _isLoading = false);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(        content: Text('Error saving to ~/.config/witness_allowlist.json'),
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(        content: Text('Could not update the allowlist (authentication cancelled, or Witness is not installed).'),
         backgroundColor: Colors.redAccent,
       ));
     }

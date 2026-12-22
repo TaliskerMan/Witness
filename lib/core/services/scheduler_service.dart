@@ -27,7 +27,9 @@ class SchedulerService {
   /// Reads the current scheduler settings.
   Future<SchedulerSettings> getSettings() async {
     final enabled = await _readBool(_enabledKey, defaultValue: true);
-    final hours = await _readInt(_intervalKey, defaultValue: 24);
+    final hours = SchedulerSettings.clampInterval(
+      await _readInt(_intervalKey, defaultValue: 24),
+    );
     final lastStr = await _readString(_lastScanKey);
     final lastScan = lastStr != null ? DateTime.tryParse(lastStr) : null;
 
@@ -41,7 +43,10 @@ class SchedulerService {
   /// Persists updated scheduler settings.
   Future<void> saveSettings(SchedulerSettings settings) async {
     await _writeString(_enabledKey, settings.enabled.toString());
-    await _writeString(_intervalKey, settings.intervalHours.toString());
+    await _writeString(
+      _intervalKey,
+      SchedulerSettings.clampInterval(settings.intervalHours).toString(),
+    );
   }
 
   /// Called on app launch. Runs a scan if one is due.
@@ -124,6 +129,16 @@ class SchedulerSettings {
   final bool enabled;
   final int intervalHours;
   final DateTime? lastScanAt;
+
+  /// Shortest and longest interval the scheduler accepts. The settings table is
+  /// writable by the local user, so a stored 0 or negative value must not make a
+  /// scan "due" on every launch and flood the scan history.
+  static const minIntervalHours = 1;
+  static const maxIntervalHours = 24 * 365;
+
+  /// Forces [hours] into the accepted range.
+  static int clampInterval(int hours) =>
+      hours.clamp(minIntervalHours, maxIntervalHours).toInt();
 
   /// Creates a copy of this [SchedulerSettings] with the given fields replaced by the new values.
   SchedulerSettings copyWith({

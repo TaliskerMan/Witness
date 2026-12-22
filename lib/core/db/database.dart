@@ -83,6 +83,9 @@ class Settings extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
+  /// Opens the database on a caller-supplied executor (for example an in-memory one in tests).
+  AppDatabase.forTesting(super.executor);
+
   @override
   int get schemaVersion => 1;
 }
@@ -94,20 +97,54 @@ class AppDatabase extends _$AppDatabase {
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationSupportDirectory();
-    final file = File(p.join(dbFolder.path, 'witness', 'witness.db'));
-
-    // H-04: Enforce 0600 on the database file so only the owning user can
-    // read or write it.  We set this before AND after creation so the
-    // permission is correct from the first byte written.
-    if (file.existsSync()) {
-      await Process.run('chmod', ['600', file.path]);
-    }
-
-    final db = NativeDatabase.createInBackground(file);
-
-    // Set permission again after creation in case the file was just created.
-    await Process.run('chmod', ['600', file.path]);
-
-    return db;
+    return openWitnessDatabase(dbFolder);
   });
+}
+
+/// Opens `witness/witness.db` under [supportDir] on a background isolate, after
+/// [preparePrivateDatabaseFile] has made the file and folder private.
+Future<QueryExecutor> openWitnessDatabase(Directory supportDir) async {
+  final file = File(p.join(supportDir.path, 'witness', 'witness.db'));
+  await preparePrivateDatabaseFile(file);
+  return NativeDatabase.createInBackground(file);
+}
+
+/// Runs a command and returns its result. [Process.run] by default; tests pass a fake.
+typedef CommandRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
+
+/// Makes sure [file] exists with mode 0600, inside a directory with mode 0700,
+/// **before** SQLite opens it.
+///
+/// H-04: the database holds `fix_command` values that are later run as root, so
+/// no other local user may read or write it, not even for a moment on first
+/// launch. The directory is locked first (so the file is unreachable while it
+/// is created), the empty file is created and locked next, and only then does
+/// the database open it. SQLite gives its journal files the same mode as the
+/// main file. A failed `chmod` throws, so the app never opens a loose file.
+Future<void> preparePrivateDatabaseFile(
+  File file, {
+  CommandRunner run = Process.run,
+}) async {
+  final dir = file.parent;
+  if (!dir.existsSync()) {
+    await dir.create(recursive: true);
+  }
+  await _chmod('700', dir.path, run);
+  if (!file.existsSync()) {
+    await file.create();
+  }
+  await _chmod('600', file.path, run);
+}
+
+Future<void> _chmod(String mode, String path, CommandRunner run) async {
+  final result = await run('chmod', [mode, path]);
+  if (result.exitCode != 0) {
+    throw FileSystemException(
+      'Could not set mode $mode on the Witness data location',
+      path,
+    );
+  }
 }

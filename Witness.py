@@ -6,6 +6,7 @@ import re
 import sys
 import json
 import pwd
+import stat
 import argparse
 from datetime import datetime, timedelta
 
@@ -13,6 +14,11 @@ from datetime import datetime, timedelta
 # Purpose: Perform a robust security health check on a Linux workstation with anomaly detection.
 
 BASELINE_FILE = '/etc/witness_baseline.json'
+# Root-owned allowlist. It lives next to the baseline so that only root can
+# change it (written through `--allow`, which needs pkexec). A user-writable
+# allowlist let any local user blind the root auditor.
+ALLOWLIST_FILE = '/etc/witness_allowlist.json'
+MAX_KEY_LENGTH = 4096
 BLACKLIST = {'nc', 'nmap', 'john', 'hydra', 'sqlmap', 'wireshark', 'tcpdump'}
 CRITICAL_PROCESS_NAMES = {'systemd', 'init', 'sshd', 'dbus-daemon', 'login',
                           'systemd-logind', 'polkitd', 'getty', 'agetty'}
@@ -35,25 +41,97 @@ try:
 except PermissionError:
     pass # Non-root executions quietly skip logging
 
-def get_real_user_home():
-    """Finds the actual user's home directory even when run via pkexec or sudo."""
-    pkexec_uid = os.environ.get('PKEXEC_UID')
-    if pkexec_uid:
-        try:
-            return pwd.getpwuid(int(pkexec_uid)).pw_dir
-        except (ValueError, KeyError, OverflowError):
-            pass  # not a number, or no such user: fall through to the next source
-        
-    sudo_user = os.environ.get('SUDO_USER')
-    if sudo_user:
-        try:
-            return pwd.getpwnam(sudo_user).pw_dir
-        except KeyError:
-            pass  # no such user: fall through to the default
-        
-    return os.path.expanduser('~')
+def _is_root():
+    return os.geteuid() == 0
 
-USER_ALLOWLIST_FILE = os.path.join(get_real_user_home(), '.config', 'witness_allowlist.json')
+
+def get_real_user():
+    """Returns the account database entry of the user who started this run.
+
+    The home directory always comes from the account database, never from the
+    HOME environment variable. When running as root, the invoking user is taken
+    from PKEXEC_UID (set by pkexec) or SUDO_UID (set by sudo), and only when it
+    names a real, non-root account. Anything else falls back to the account
+    this process runs as."""
+    euid = os.geteuid()
+    if _is_root():
+        for variable in ('PKEXEC_UID', 'SUDO_UID'):
+            raw = os.environ.get(variable, '')
+            if not (raw.isascii() and raw.isdigit()):
+                continue
+            try:
+                entry = pwd.getpwuid(int(raw))
+            except (KeyError, OverflowError):
+                continue  # no such user: try the next source
+            if entry.pw_uid != 0:
+                return entry
+    return pwd.getpwuid(euid)
+
+
+def get_real_user_home():
+    """Home directory of the invoking user, from the account database."""
+    return get_real_user().pw_dir
+
+
+def _read_trusted_list(path):
+    """Reads a JSON list of strings from a file that only root (or this process's
+    own user) may have written. A symlink, a non-regular file, a file owned by
+    anyone else, a group- or world-writable file, or malformed content all give []."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return []
+    try:
+        info = os.fstat(fd)
+        trusted_owner = info.st_uid in (0, os.geteuid())
+        if not (stat.S_ISREG(info.st_mode) and trusted_owner and info.st_mode & 0o022 == 0):
+            logging.error(f"UNTRUSTED LIST IGNORED: {path} (wrong type, owner or mode)")
+            return []
+        with os.fdopen(fd, 'r') as handle:
+            fd = -1  # now owned by the file object
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, str) and 0 < len(item) <= MAX_KEY_LENGTH]
+
+
+def _write_private_file(path, text):
+    """Creates a new file with mode 0600 and writes text. Fails if path exists
+    (O_EXCL) or is a symlink (O_NOFOLLOW)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as handle:
+        handle.write(text)
+
+
+def is_valid_process_key(key):
+    """A process key is printable text without control characters and not absurdly long."""
+    return (isinstance(key, str) and 0 < len(key) <= MAX_KEY_LENGTH
+            and not any(ord(ch) < 32 or ord(ch) == 127 for ch in key))
+
+
+def allow_process_key(key):
+    """Adds key to the root-owned allowlist. Requires root."""
+    if not _is_root():
+        return {"status": "error", "message": "Allowlist changes need root (run through pkexec)."}
+    if not is_valid_process_key(key):
+        return {"status": "error", "message": "Invalid process key."}
+    existing = _read_trusted_list(ALLOWLIST_FILE)
+    if key not in existing:
+        existing.append(key)
+        temporary = ALLOWLIST_FILE + '.tmp'
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        _write_private_file(temporary, json.dumps(existing))
+        os.replace(temporary, ALLOWLIST_FILE)
+        logging.warning(f"ALLOWLIST UPDATED: {key}")
+    return {"status": "success", "message": "Allowed."}
 
 def get_boot_time():
     boot_time_timestamp = psutil.boot_time()
@@ -117,30 +195,20 @@ def _gather_root_processes():
     return current_processes, anomalies
 
 
-def _read_json_list(path):
-    """Reads a JSON list from path. A file that is unreadable or not a list gives []."""
-    try:
-        with open(path, 'r') as f:
-            return list(json.load(f))
-    except Exception:
-        return []
-
-
 def _load_baseline(current_processes, anomalies):
-    """Returns (baseline_set, is_new_baseline): the root baseline plus the user allowlist.
-    On the first run the current root processes are saved as the baseline."""
+    """Returns (baseline_set, is_new_baseline): the root baseline plus the root-owned allowlist.
+    On the first run the current root processes are saved as the baseline (mode 0600)."""
     baseline = []
     is_new_baseline = False
 
     # Root level baseline
-    if os.path.exists(BASELINE_FILE):
-        baseline.extend(_read_json_list(BASELINE_FILE))
+    if os.path.lexists(BASELINE_FILE):
+        baseline.extend(_read_trusted_list(BASELINE_FILE))
     else:
-        # Create it securely on first run
+        # Create it privately on first run: new file, no symlink, mode 0600
         is_new_baseline = True
         try:
-            with open(BASELINE_FILE, 'w') as f:
-                json.dump(list(current_processes.keys()), f)
+            _write_private_file(BASELINE_FILE, json.dumps(list(current_processes.keys())))
         except Exception as e:
             anomalies.append({
                 "type": "System Error",
@@ -150,9 +218,8 @@ def _load_baseline(current_processes, anomalies):
                 "cmdline": ""
             })
 
-    # User level manual allowlist (From Flutter Dashboard)
-    if os.path.exists(USER_ALLOWLIST_FILE):
-        baseline.extend(_read_json_list(USER_ALLOWLIST_FILE))
+    # Manual allowlist (root-owned; changed only through --allow)
+    baseline.extend(_read_trusted_list(ALLOWLIST_FILE))
 
     # Convert to set for O(1) lookups
     return set(baseline), is_new_baseline
@@ -235,54 +302,82 @@ def scan_auth_log(log_path='/var/log/auth.log'):
         result["warning"] = True
     return result
 
+def _account_anomaly(p, kind, details, marker):
+    return {
+        "type": kind,
+        "process": f"User: {p.pw_name}",
+        "process_key": f"user::{p.pw_name}",
+        "details": details,
+        "cmdline": marker
+    }
+
+
+def _has_no_password(name):
+    """True when the shadow entry for name has an empty password (needs root)."""
+    if not spwd:
+        return False
+    try:
+        return spwd.getspnam(name).sp_pwdp == ''
+    except KeyError:
+        return False
+
+
+def _has_risky_system_shell(p):
+    """True for a system account (UID < 1000, not root) with an interactive login shell."""
+    if p.pw_uid >= 1000 or p.pw_name == 'root':
+        return False
+    return not any(word in p.pw_shell for word in ('nologin', 'false', 'sync'))
+
+
+def _anomalies_for_account(p):
+    """Every anomaly found for one account entry."""
+    found = []
+    # Check for rogue UID 0
+    if p.pw_uid == 0 and p.pw_name != 'root':
+        found.append(_account_anomaly(
+            p, "Critical Security Anomaly",
+            f"User {p.pw_name} has UID 0 (Root Equivalency)!", "UID 0"))
+    # Check for empty passwords if running as root
+    if _has_no_password(p.pw_name):
+        found.append(_account_anomaly(
+            p, "Critical Security Anomaly",
+            f"User {p.pw_name} has NO PASSWORD set!", "Empty Password"))
+    # Interactive shells for system users (often risky)
+    if _has_risky_system_shell(p):
+        found.append(_account_anomaly(
+            p, "System Account Anomaly",
+            f"System account {p.pw_name} has an active login shell: {p.pw_shell}",
+            "Interactive Shell"))
+    return found
+
+
+def _drop_accepted(anomalies):
+    """Honour "Accept Risk": an anomaly the operator allowed through the root-owned
+    allowlist stays suppressed, so accepting it is not a no-op."""
+    allowed = set(_read_trusted_list(ALLOWLIST_FILE))
+    kept = []
+    for item in anomalies:
+        if item["process_key"] in allowed:
+            logging.warning(f"ACCOUNT ANOMALY ACCEPTED BY OPERATOR: {item['process_key']}")
+        else:
+            kept.append(item)
+    return kept
+
+
 def get_users_and_groups():
     users = []
     anomalies = []
-    
+
     for p in pwd.getpwall():
-        user_info = {
+        users.append({
             "name": p.pw_name,
             "uid": p.pw_uid,
             "gid": p.pw_gid,
             "shell": p.pw_shell
-        }
-        users.append(user_info)
-        
-        # Check for rogue UID 0
-        if p.pw_uid == 0 and p.pw_name != 'root':
-            anomalies.append({
-                "type": "Critical Security Anomaly",
-                "process": f"User: {p.pw_name}",
-                "process_key": f"user::{p.pw_name}",
-                "details": f"User {p.pw_name} has UID 0 (Root Equivalency)!",
-                "cmdline": "UID 0"
-            })
-            
-        # Check for empty passwords if running as root
-        if spwd:
-            try:
-                shadow = spwd.getspnam(p.pw_name)
-                if shadow.sp_pwdp == '':
-                    anomalies.append({
-                        "type": "Critical Security Anomaly",
-                        "process": f"User: {p.pw_name}",
-                        "process_key": f"user::{p.pw_name}",
-                        "details": f"User {p.pw_name} has NO PASSWORD set!",
-                        "cmdline": "Empty Password"
-                    })
-            except KeyError:
-                pass
-                
-        # Interactive shells for system users (often risky)
-        if p.pw_uid < 1000 and p.pw_name != 'root' and 'nologin' not in p.pw_shell and 'false' not in p.pw_shell and 'sync' not in p.pw_shell:
-             anomalies.append({
-                "type": "System Account Anomaly",
-                "process": f"User: {p.pw_name}",
-                "process_key": f"user::{p.pw_name}",
-                "details": f"System account {p.pw_name} has an active login shell: {p.pw_shell}",
-                "cmdline": "Interactive Shell"
-            })
+        })
+        anomalies.extend(_anomalies_for_account(p))
 
+    anomalies = _drop_accepted(anomalies)
     return {
         "count": len(users),
         "anomalies": anomalies,
@@ -342,21 +437,66 @@ def isolate_rogue_process(pid, do_kill=False):
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
+def _open_private_subdir(name, parent_fd, user):
+    """Opens (creating mode 0700 if needed) a real directory under parent_fd without
+    following symlinks, and checks that the invoking user or root owns it."""
+    try:
+        os.mkdir(name, 0o700, dir_fd=parent_fd)
+        if _is_root():
+            os.chown(name, user.pw_uid, user.pw_gid, dir_fd=parent_fd, follow_symlinks=False)
+    except FileExistsError:
+        pass
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+    if os.fstat(fd).st_uid not in (0, user.pw_uid):
+        os.close(fd)
+        raise PermissionError(f"{name} is not owned by the invoking user")
+    return fd
+
+
+def save_snapshot(data):
+    """Writes the audit snapshot into the invoking user's ~/.config/witness_snapshots.
+
+    Every step uses directory file descriptors and O_NOFOLLOW, so a symlink planted
+    at any point cannot redirect this (root) write. The file is created new (O_EXCL)
+    with mode 0600 and handed to the invoking user. Returns the file path."""
+    user = get_real_user()
+    home_fd = os.open(user.pw_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    opened = [home_fd]
+    try:
+        config_fd = _open_private_subdir('.config', home_fd, user)
+        opened.append(config_fd)
+        snap_fd = _open_private_subdir('witness_snapshots', config_fd, user)
+        opened.append(snap_fd)
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        name = f'snapshot_{timestamp}.json'
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=snap_fd)
+        if _is_root():
+            os.fchown(fd, user.pw_uid, user.pw_gid)
+        with os.fdopen(fd, 'w') as handle:
+            json.dump(data, handle, indent=4)
+        return os.path.join(user.pw_dir, '.config', 'witness_snapshots', name)
+    finally:
+        for descriptor in opened:
+            os.close(descriptor)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--whitelist', type=str, help='Add a process key to the baseline')
+    parser.add_argument('--allow', type=str, help='Add a process key to the root-owned allowlist (needs root)')
     parser.add_argument('--snapshot', action='store_true', help='Take a permanent snapshot of the audit results')
     parser.add_argument('--isolate', type=int, help='PID of rogue process to freeze and extract')
     parser.add_argument('--kill', action='store_true', help='Issue SIGKILL to the rogue process after isolating')
     args = parser.parse_args()
 
-    if args.isolate:
+    if args.isolate is not None:
         result = isolate_rogue_process(args.isolate, args.kill)
         print(json.dumps(result))
         return
 
-    # (Add to baseline code omitted since it was removed earlier or handled locally)
-    
+    if args.allow is not None:
+        print(json.dumps(allow_process_key(args.allow)))
+        return
+
     try:
         payload = {
             "status": "success",
@@ -375,13 +515,7 @@ def main():
         
     if args.snapshot and payload.get('status') == 'success':
         try:
-            snapshot_dir = os.path.join(get_real_user_home(), '.config', 'witness_snapshots')
-            os.makedirs(snapshot_dir, exist_ok=True)
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            snap_file = os.path.join(snapshot_dir, f'snapshot_{timestamp}.json')
-            with open(snap_file, 'w') as f:
-                json.dump(payload['data'], f, indent=4)
-            payload['data']['snapshot_saved'] = snap_file
+            payload['data']['snapshot_saved'] = save_snapshot(payload['data'])
         except Exception as e:
             payload['data']['snapshot_error'] = str(e)
 
