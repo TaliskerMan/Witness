@@ -14,6 +14,7 @@
 </div>
 
 ---
+## This is a learning-only repo for my use
 
 Witness is a **read-only Linux security auditing application** for desktop Linux. It scans your system for common security misconfigurations, presents prioritised findings with clear explanations, and offers guided remediation — but **never makes any changes without your explicit confirmation**.
 
