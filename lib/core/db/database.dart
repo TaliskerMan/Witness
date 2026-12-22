@@ -97,11 +97,23 @@ class AppDatabase extends _$AppDatabase {
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationSupportDirectory();
-    final file = File(p.join(dbFolder.path, 'witness', 'witness.db'));
-    await preparePrivateDatabaseFile(file);
-    return NativeDatabase.createInBackground(file);
+    return openWitnessDatabase(dbFolder);
   });
 }
+
+/// Opens `witness/witness.db` under [supportDir] on a background isolate, after
+/// [preparePrivateDatabaseFile] has made the file and folder private.
+Future<QueryExecutor> openWitnessDatabase(Directory supportDir) async {
+  final file = File(p.join(supportDir.path, 'witness', 'witness.db'));
+  await preparePrivateDatabaseFile(file);
+  return NativeDatabase.createInBackground(file);
+}
+
+/// Runs a command and returns its result. [Process.run] by default; tests pass a fake.
+typedef CommandRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
 
 /// Makes sure [file] exists with mode 0600, inside a directory with mode 0700,
 /// **before** SQLite opens it.
@@ -111,21 +123,24 @@ LazyDatabase _openConnection() {
 /// launch. The directory is locked first (so the file is unreachable while it
 /// is created), the empty file is created and locked next, and only then does
 /// the database open it. SQLite gives its journal files the same mode as the
-/// main file.
-Future<void> preparePrivateDatabaseFile(File file) async {
+/// main file. A failed `chmod` throws, so the app never opens a loose file.
+Future<void> preparePrivateDatabaseFile(
+  File file, {
+  CommandRunner run = Process.run,
+}) async {
   final dir = file.parent;
   if (!dir.existsSync()) {
     await dir.create(recursive: true);
   }
-  await _chmod('700', dir.path);
+  await _chmod('700', dir.path, run);
   if (!file.existsSync()) {
     await file.create();
   }
-  await _chmod('600', file.path);
+  await _chmod('600', file.path, run);
 }
 
-Future<void> _chmod(String mode, String path) async {
-  final result = await Process.run('chmod', [mode, path]);
+Future<void> _chmod(String mode, String path, CommandRunner run) async {
+  final result = await run('chmod', [mode, path]);
   if (result.exitCode != 0) {
     throw FileSystemException(
       'Could not set mode $mode on the Witness data location',

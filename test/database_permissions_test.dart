@@ -36,4 +36,45 @@ void main() {
     expect(_mode(dir.path), 0x1C0);
     expect(file.readAsStringSync(), 'x'); // existing data is never replaced
   });
+
+  test('a failed chmod stops the app instead of opening a loose file', () async {
+    final file = File(p.join(tmp.path, 'witness', 'witness.db'));
+    Future<ProcessResult> failing(String exe, List<String> args) async =>
+        ProcessResult(0, 1, '', 'Operation not permitted');
+
+    await expectLater(
+      preparePrivateDatabaseFile(file, run: failing),
+      throwsA(isA<FileSystemException>()),
+    );
+  });
+
+  test('a failed chmod on the file (after the folder succeeded) also throws',
+      () async {
+    final file = File(p.join(tmp.path, 'witness', 'witness.db'));
+    var calls = 0;
+    Future<ProcessResult> secondFails(String exe, List<String> args) async {
+      calls++;
+      return ProcessResult(0, calls == 1 ? 0 : 1, '', '');
+    }
+
+    await expectLater(
+      preparePrivateDatabaseFile(file, run: secondFails),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(calls, 2);
+  });
+
+  test('openWitnessDatabase creates a private file and a database that works',
+      () async {
+    final executor = await openWitnessDatabase(tmp);
+    final db = AppDatabase.forTesting(executor);
+    addTearDown(db.close);
+
+    expect(await db.select(db.scans).get(), isEmpty);
+
+    final file = File(p.join(tmp.path, 'witness', 'witness.db'));
+    expect(file.existsSync(), isTrue);
+    expect(_mode(file.path), 0x180);
+    expect(_mode(file.parent.path), 0x1C0);
+  });
 }
