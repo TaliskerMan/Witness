@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:witness/core/models/finding.dart';
 import 'package:witness/helpers/process_runner.dart';
+import 'package:witness/helpers/trusted_fix_commands.dart';
 
 /// A stateful bottom sheet widget that prompts the user to acknowledge risks before applying a fix.
 class RemediationConfirmationSheet extends StatefulWidget {
@@ -24,9 +25,29 @@ class _RemediationConfirmationSheetState
     });
 
     if (widget.finding.fixCommand != null) {
+      // The stored fixCommand comes from the user-owned database, so it is not
+      // trusted. Re-check it against the built-in list at the moment of
+      // execution and refuse anything else (a poisoned row would otherwise run
+      // as root through pkexec).
+      if (!TrustedFixCommands.contains(widget.finding.fixCommand)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Refused: this fix command is not one of Witness\'s built-in '
+              'commands. The stored finding may have been modified. Run a new scan.',
+            ),
+          ),
+        );
+        setState(() {
+          _isFixing = false;
+        });
+        return;
+      }
+
       // H-01 / H-02: fixCommand values are compile-time constants defined in each
       // scan module. We execute them via sh -c because they contain shell syntax
-      // like && and redirections. This is safe because they never contain user-supplied data.
+      // like && and redirections. This is safe because the command was just
+      // verified to be one of those constants.
       const executable = '/bin/sh';
       final arguments = ['-c', widget.finding.fixCommand!];
 

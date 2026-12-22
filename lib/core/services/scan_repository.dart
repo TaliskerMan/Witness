@@ -52,11 +52,12 @@ class ScanRepository {
 
   /// Persists a completed scan with all of its [findings].
   ///
-  /// Logic for previously-suppressed findings that recur:
-  ///   - If a finding with the same [findingKey] was `suppressed` in an
-  ///     earlier scan, this scan creates a **new** open record for it.
-  ///     The old record stays as history.  The new record gets status
-  ///     `recurred` so the UI can surface a badge.
+  /// Logic for previously-closed findings that recur:
+  ///   - If a finding with the same [findingKey] was `suppressed` or
+  ///     `resolved` in its most recent earlier record, this scan creates a
+  ///     **new** record for it.  The old record stays as history.  The new
+  ///     record gets status `recurred` so the UI shows a regression badge and
+  ///     the remediation history is not lost.
   Future<int> persistScan({
     required List<Finding> findings,
     required String triggeredBy,
@@ -81,14 +82,14 @@ class ScanRepository {
           ),
         );
 
-    // Fetch all previously-suppressed finding keys for this host
-    final suppressedKeys = await _suppressedKeysForHost(hostname);
+    // Fetch every finding key whose latest record is closed (suppressed or resolved)
+    final closedKeys = await _closedKeysForHost(hostname);
 
     // Insert findings
     for (final f in findings) {
-      // A suppressed finding that reappears → status = 'recurred'
+      // A suppressed or resolved finding that reappears → status = 'recurred'
       final effectiveStatus =
-          suppressedKeys.contains(f.findingKey) ? 'recurred' : 'open';
+          closedKeys.contains(f.findingKey) ? 'recurred' : 'open';
 
       await _db.into(_db.findings).insert(
             FindingsCompanion.insert(
@@ -111,15 +112,19 @@ class ScanRepository {
     return scanId;
   }
 
+  /// Statuses that mean "the user has closed this finding". A finding that is
+  /// detected again after one of these is a recurrence, not a new finding.
+  static const closedStatuses = ['suppressed', 'resolved'];
+
   /// Returns all [findingKey]s whose most-recent record (for any scan) is
-  /// `suppressed` — used to detect recurrences.
+  /// `suppressed` or `resolved` — used to detect recurrences.
   ///
   /// **Security note (H-03):** This is the only raw SQL in the repository.
   /// The query text is a compile-time constant — no user-supplied data is
   /// interpolated into the SQL string.  The single parameter ([hostname]) is
   /// bound via Drift's [Variable] API which uses a proper prepared-statement
   /// placeholder, making SQL injection impossible.
-  Future<Set<String>> _suppressedKeysForHost(String hostname) async {
+  Future<Set<String>> _closedKeysForHost(String hostname) async {
     // Get the most-recent status per findingKey via a raw join
     final query = _db.customSelect(
       '''
@@ -127,7 +132,7 @@ class ScanRepository {
       FROM findings f
       INNER JOIN scans s ON f.scan_id = s.id
       WHERE s.hostname = ?
-        AND f.status = 'suppressed'
+        AND f.status IN ('suppressed', 'resolved')
         AND f.id = (
           SELECT MAX(f2.id)
           FROM findings f2

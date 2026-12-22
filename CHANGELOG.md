@@ -10,6 +10,46 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security / Fixed
+Fixes for the 16 findings raised by SonarQube Hunter Agent (2026-12-18 scan).
+Behaviour changes are marked **(behaviour change)**.
+- **Root auditor is only ever run from `/usr/lib/witness/Witness.py`** (findings
+  1, 3). The relative-path fallback and the hard-coded developer path are gone,
+  so a script planted in the working directory can no longer run as root.
+  **(behaviour change)** Without the installed package, the app shows an error
+  instead of running a local copy.
+- **The allowlist is now root-owned** (`/etc/witness_allowlist.json`, mode 0600)
+  and changed only through `pkexec ... Witness.py --allow KEY` (findings 4, 6,
+  8). The old per-user `~/.config/witness_allowlist.json` is no longer read, so
+  an unprivileged user can no longer blind the root auditor. **(behaviour
+  change)** "Accept" now asks for authentication, and entries from the old file
+  must be accepted again.
+- **Root-read files are checked before use** (findings 2, 8): the baseline and
+  allowlist must be regular files, not symlinks, owned by root and not group- or
+  world-writable, or they are ignored. The baseline is created with mode 0600.
+- **Snapshots cannot be redirected** (findings 4, 5, 10): the invoking user's
+  home comes from the account database (never `HOME`), and every directory and
+  file is opened with `O_NOFOLLOW` and directory descriptors. The file is created
+  new, mode 0600, and handed to the invoking user.
+- **"Accept Risk" on an account anomaly now persists** (finding 11); it was a
+  silent no-op that reappeared on every scan.
+- **CSV export is safe to open in a spreadsheet** (finding 7): every field is
+  quoted, formulas (`=`, `+`, `-`, `@`) are neutralised, line breaks cannot start
+  a row, and the key and time columns get the same treatment.
+- **A stored fix command is re-checked before it runs as root** (finding 15):
+  `TrustedFixCommands` lists the 18 built-in commands and anything else is
+  refused, so a poisoned database row can no longer execute.
+- **The invariant test is stricter** (finding 16): it now rejects raw strings it
+  cannot read, concatenation, adjacent literals, variables, interpolation and
+  escapes, and fails when a command is missing from, or stale in,
+  `TrustedFixCommands`.
+- **The database is created private from the first byte** (finding 12): the
+  folder is locked to 0700 and the file to 0600 before SQLite opens it, and a
+  failed `chmod` now stops the app instead of being ignored.
+- **A resolved finding that returns is marked `recurred`** (finding 13), not new.
+- **The scan interval is clamped to 1 hour to 1 year** (finding 14), so a stored
+  0 cannot make a scan due on every launch.
+- Finding 9 (SIGKILL of any process) was already fixed by the merged remediation
+  in PR #1; it closes on the next Hunter scan.
 - **sysctl fixes no longer erase each other:** each sysctl remediation now writes
   its **own** drop-in file (`99-witness-rp-filter.conf`, `99-witness-source-route.conf`,
   `99-witness-icmp-broadcast.conf`) instead of all truncating the same
