@@ -381,7 +381,17 @@ class BaselineWithoutGraceTests(unittest.TestCase):
         self.assertEqual(result["anomalies"][0]["process_key"], "evil::/x/evil")
 
 
+def fake_untrusted(exe):
+    """Stands in for _is_untrusted_location, so these tests do not depend on the real filesystem."""
+    return exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/home/"))
+
+
 class IsolationTests(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(W, "_is_untrusted_location", side_effect=fake_untrusted)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def fake_proc(self, name="rogue", exe="/tmp/rogue", suspend_error=None):
         proc = mock.Mock()
         proc.name.return_value = name
@@ -595,6 +605,69 @@ class SharedDirectoryTests(unittest.TestCase):
                 self.assertFalse(W._group_is_private(50, user))      # another member
             with mock.patch.object(W.grp, "getgrgid", side_effect=KeyError(50)):
                 self.assertFalse(W._group_is_private(50, user))      # unknown group
+
+
+class UntrustedLocationTests(unittest.TestCase):
+    """_is_untrusted_location reads file ownership and permissions. A fake lstat keeps
+    these tests independent of the machine they run on."""
+
+    ROOT_DIR = (0, 0o40755)
+    ROOT_FILE = (0, 0o100755)
+
+    def lstat(self, table):
+        def fake(path):
+            if path not in table:
+                raise FileNotFoundError(path)
+            uid, mode = table[path]
+            return SimpleNamespace(st_uid=uid, st_mode=mode)
+        return fake
+
+    def check(self, exe, table):
+        with mock.patch.object(W.os, "lstat", side_effect=self.lstat(table)):
+            return W._is_untrusted_location(exe)
+
+    def test_a_root_owned_chain_is_trusted(self):
+        table = {"/usr": self.ROOT_DIR, "/usr/sbin": self.ROOT_DIR, "/usr/sbin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/usr/sbin/sshd", table))
+
+    def test_a_non_standard_root_owned_path_is_trusted(self):
+        table = {"/opt": self.ROOT_DIR, "/opt/openssh": self.ROOT_DIR, "/opt/openssh/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/opt/openssh/sshd", table))
+
+    def test_a_world_writable_directory_in_the_path_is_untrusted(self):
+        sticky_world_writable = (0, 0o41777)
+        table = {"/shared": sticky_world_writable, "/shared/sshd": self.ROOT_FILE}
+        self.assertTrue(self.check("/shared/sshd", table))
+
+    def test_a_directory_owned_by_a_user_is_untrusted(self):
+        table = {"/srv": self.ROOT_DIR, "/srv/mallory": (1000, 0o40755), "/srv/mallory/sshd": (1000, 0o100755)}
+        self.assertTrue(self.check("/srv/mallory/sshd", table))
+
+    def test_a_file_owned_by_a_user_in_a_root_directory_is_untrusted(self):
+        table = {"/opt": self.ROOT_DIR, "/opt/x": (1000, 0o100755)}
+        self.assertTrue(self.check("/opt/x", table))
+
+    def test_symlinks_are_skipped(self):
+        symlink = (0, 0o120777)  # symlinks always look world-writable
+        table = {"/bin": symlink, "/bin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/bin/sshd", table))
+
+    def test_a_deleted_binary_is_judged_by_the_part_that_exists(self):
+        table = {"/shared": (0, 0o41777)}
+        self.assertTrue(self.check("/shared/sshd (deleted)", table))
+        self.assertFalse(self.check("/usr/sbin/sshd (deleted)", {"/usr": self.ROOT_DIR, "/usr/sbin": self.ROOT_DIR}))
+
+    def test_group_writable_root_owned_directories_are_still_trusted(self):
+        table = {"/usr": self.ROOT_DIR, "/usr/local": (0, 0o42775), "/usr/local/sbin": (0, 0o42775),
+                 "/usr/local/sbin/sshd": self.ROOT_FILE}
+        self.assertFalse(self.check("/usr/local/sbin/sshd", table))
+
+    @unittest.skipIf(os.getuid() == 0, "a root-owned temporary folder would look trusted")
+    def test_a_real_folder_owned_by_the_current_user_is_untrusted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "sshd"
+            exe.write_text("x")
+            self.assertTrue(W._is_untrusted_location(str(exe)))
 
 
 if __name__ == "__main__":

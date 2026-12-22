@@ -399,26 +399,44 @@ def get_users_and_groups():
     }
 
 SANDBOX_DIR = '/opt/witness_sandbox'
-# Places an unprivileged user can write to, so a dropped program would live there.
-UNTRUSTED_EXE_PREFIXES = ('/tmp/', '/var/tmp/', '/dev/shm/', '/home/', '/run/user/',
-                          '/root/', '/mnt/', '/media/')
-
-
 class IsolationRefused(Exception):
     """The quarantine request failed a safety check; nothing was signalled."""
 
 
+def _is_untrusted_location(exe):
+    """True when exe sits somewhere an unprivileged user could have put it.
+
+    Walks the path from the top: if the file or any directory on the way is not
+    owned by root, or is writable by everyone, a user could have planted or swapped
+    the program. Symlinks are skipped (the path of a running process is already
+    resolved), and the walk stops at the first component that does not exist, for
+    example a deleted binary, judging the part that is there."""
+    path = '/'
+    for part in (piece for piece in exe.split('/') if piece):
+        path = os.path.join(path, part)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            break
+        if stat.S_ISLNK(info.st_mode):
+            continue
+        if info.st_uid != 0 or info.st_mode & 0o002:
+            return True
+    return False
+
+
 def _is_protected_process(name, exe):
     """True for a critical system process: a protected name that does not run from a
-    user-writable location.
+    location a user could have written to.
 
     The name alone is chosen by whoever runs the program, so a rogue binary called
-    'sshd' in /tmp is NOT protected. But the guard fails closed: a genuine service at
-    a non-standard path (/opt, snap, Nix) or with an unreadable executable path stays
-    protected, because only a user-writable location proves it is not the real one."""
+    'sshd' in a user-writable place is NOT protected. But the guard fails closed: a
+    genuine service at a non-standard path (/opt, snap, Nix) or with an unreadable
+    executable path stays protected, because only an untrusted location proves it is
+    not the real one."""
     if name not in CRITICAL_PROCESS_NAMES:
         return False
-    return exe == '' or not exe.startswith(UNTRUSTED_EXE_PREFIXES)
+    return exe == '' or not _is_untrusted_location(exe)
 
 
 def _is_quarantine_candidate(kind, exe):
@@ -426,10 +444,10 @@ def _is_quarantine_candidate(kind, exe):
 
     A process is flagged whenever it is not in the baseline, which includes a
     legitimate daemon installed after the baseline was taken. Only a blacklisted
-    tool, a program running from a user-writable location, or one with no
-    recoverable executable (in-memory only) can be quarantined. Anything else is
-    reported for the operator to investigate by hand."""
-    return kind == "Blacklisted" or exe == '' or exe.startswith(UNTRUSTED_EXE_PREFIXES)
+    tool, a program in an untrusted location, or one with no recoverable executable
+    (in-memory only) can be quarantined. Anything else is reported for the operator
+    to investigate by hand."""
+    return kind == "Blacklisted" or exe == '' or _is_untrusted_location(exe)
 
 
 def _process_identity(proc):

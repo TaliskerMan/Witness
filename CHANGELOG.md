@@ -60,16 +60,18 @@ Behaviour changes are marked **(behaviour change)**.
   - **Quarantine cannot hit a recycled PID.** Signals go through the verified
     `psutil.Process` object (which refuses a reused PID), and the process must still
     have the name and executable that were flagged.
-  - **A critical system process is protected unless it runs from a user-writable
-    location.** A rogue program called `sshd` in `/tmp`, `/home`, `/dev/shm` and the
-    like can be quarantined, but a genuine service at any other path (`/opt`, snap,
+  - **A critical system process is protected unless it runs from an untrusted
+    location.** A location is untrusted when the program, or any directory on the way
+    to it, is not owned by root or is writable by everyone (so `/tmp`, `/home` and a
+    user's own folders all count). A rogue program called `sshd` there can be
+    quarantined, but a genuine service at any other root-owned path (`/opt`, snap,
     Nix) or with an unreadable path stays protected: the guard fails closed.
     **(behaviour change)**
   - **The 300-second boot grace period is gone**: a root process missing from the
     baseline is flagged whenever it started. **(behaviour change)** This may flag
     legitimate services that start late after an update, until they are accepted.
   - **Only some flagged processes can be quarantined.** A flagged process is
-    quarantinable when it is on the blacklist, runs from a user-writable location, or
+    quarantinable when it is on the blacklist, runs from an untrusted location, or
     has no recoverable executable. A flagged daemon that runs from a system location
     is reported but must be investigated by hand, so one click cannot freeze or kill a
     legitimate service. **(behaviour change)**
