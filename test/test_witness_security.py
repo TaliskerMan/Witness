@@ -106,23 +106,56 @@ class RealUserTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HOME": "/tmp/attacker", "SUDO_USER": "root"}):
             self.assertNotEqual(W.get_real_user_home(), "/tmp/attacker")
 
-    def test_env_ids_are_ignored_when_not_root(self):
+    def test_a_non_root_run_uses_its_own_account_whatever_the_login_uid(self):
         with mock.patch.object(W, "_is_root", return_value=False), \
-                mock.patch.dict(os.environ, {"PKEXEC_UID": "1", "SUDO_UID": "1"}):
+                mock.patch.object(W, "_login_uid", return_value=1):
             self.assertEqual(W.get_real_user().pw_uid, os.geteuid())
 
-    @unittest.skipIf(os.getuid() == 0, "needs a non-root uid to point PKEXEC_UID at")
-    def test_root_run_uses_pkexec_uid_for_a_real_non_root_user(self):
+    @unittest.skipIf(os.getuid() == 0, "needs a non-root uid to be the login uid")
+    def test_a_root_run_uses_the_kernel_login_uid(self):
         with mock.patch.object(W, "_is_root", return_value=True), \
-                mock.patch.dict(os.environ, {"PKEXEC_UID": str(os.getuid())}, clear=False):
+                mock.patch.object(W, "_login_uid", return_value=os.getuid()):
             self.assertEqual(W.get_real_user().pw_uid, os.getuid())
 
-    def test_root_run_rejects_uid_zero_garbage_and_unknown_ids(self):
-        for value in ("0", "abc", "-1", "", "99999999999999999999", "4294967294"):
+    def test_environment_ids_are_never_used(self):
+        """A forged PKEXEC_UID or SUDO_UID must not choose the account root writes to."""
+        own = os.getuid()
+        forged = {"PKEXEC_UID": str(own), "SUDO_UID": str(own), "SUDO_USER": pwd_name(own)}
+        with mock.patch.object(W, "_is_root", return_value=True), \
+                mock.patch.object(W, "_login_uid", return_value=None), \
+                mock.patch.object(W.os, "geteuid", return_value=os.getuid() + 0), \
+                mock.patch.dict(os.environ, forged):
+            # No login uid: the run uses the account it runs as, ignoring the variables.
+            self.assertEqual(W.get_real_user().pw_uid, os.geteuid())
+
+    def test_root_login_uid_unset_uid_and_unknown_uid_fall_back(self):
+        for value in (0, W.UNSET_LOGINUID, None, unused_uid()):
             with mock.patch.object(W, "_is_root", return_value=True), \
-                    mock.patch.object(W.os, "geteuid", return_value=os.getuid()), \
-                    mock.patch.dict(os.environ, {"PKEXEC_UID": value, "SUDO_UID": ""}):
-                self.assertEqual(W.get_real_user().pw_uid, os.getuid(), value)
+                    mock.patch.object(W, "_login_uid", return_value=value):
+                self.assertEqual(W.get_real_user().pw_uid, os.geteuid(), value)
+
+    def test_login_uid_reads_the_proc_file(self):
+        with mock.patch("builtins.open", mock.mock_open(read_data="1000\n")):
+            self.assertEqual(W._login_uid(), 1000)
+        with mock.patch("builtins.open", mock.mock_open(read_data="junk")):
+            self.assertIsNone(W._login_uid())
+        with mock.patch("builtins.open", side_effect=FileNotFoundError):
+            self.assertIsNone(W._login_uid())
+
+
+def pwd_name(uid):
+    import pwd
+    return pwd.getpwuid(uid).pw_name
+
+
+def unused_uid():
+    """A user id that no account on this machine has (macOS even has one at 4294967294)."""
+    import pwd
+    used = {entry.pw_uid for entry in pwd.getpwall()}
+    candidate = 900000
+    while candidate in used:
+        candidate += 1
+    return candidate
 
 
 class AllowlistTests(unittest.TestCase):
@@ -247,6 +280,31 @@ class SnapshotTests(unittest.TestCase):
                 W.save_snapshot({"k": "v"})
         self.assertEqual(list(real.iterdir()), [])
 
+    def test_group_writable_snapshot_dir_is_tightened_to_0700(self):
+        leaf = self.home / ".config" / "witness_snapshots"
+        leaf.mkdir(parents=True)
+        leaf.chmod(0o775)
+        path = W.save_snapshot({"k": "v"})
+        self.assertEqual(stat.S_IMODE(leaf.stat().st_mode), 0o700)
+        self.assertTrue(os.path.exists(path))
+
+    def test_world_writable_config_dir_is_refused(self):
+        config = self.home / ".config"
+        config.mkdir()
+        config.chmod(0o777)
+        with self.assertRaises(PermissionError):
+            W.save_snapshot({"k": "v"})
+        self.assertEqual(list((config).iterdir()), [])
+
+    def test_a_snapshot_dir_owned_by_someone_else_is_refused(self):
+        leaf = self.home / ".config" / "witness_snapshots"
+        leaf.mkdir(parents=True)
+        other = SimpleNamespace(pw_dir=str(self.home), pw_uid=os.getuid() + 4242,
+                                pw_gid=os.getgid(), pw_name="other")
+        with mock.patch.object(W, "get_real_user", return_value=other):
+            with self.assertRaises(PermissionError):
+                W.save_snapshot({"k": "v"})
+
     def test_existing_file_with_the_same_name_is_never_overwritten(self):
         first = W.save_snapshot({"n": 1})
         with mock.patch.object(W, "datetime") as fake_datetime:
@@ -296,6 +354,126 @@ class AccountAnomalyTests(unittest.TestCase):
 
     def test_normal_user_with_login_shell_is_not_flagged(self):
         self.assertEqual(self.kinds(self.entry("alice", 1000, "/bin/bash")), [])
+
+
+class BaselineWithoutGraceTests(unittest.TestCase):
+    def proc(self, name, create_time):
+        return {"pid": 10, "name": name, "exe": f"/x/{name}", "cmdline": name, "create_time": create_time}
+
+    def test_a_process_started_right_after_boot_is_flagged_when_not_in_the_baseline(self):
+        anomalies = []
+        current = {"evil::/x/evil": self.proc("evil", create_time=1_000_000_001)}
+        W._flag_unbaselined(current, {"known::/x/known"}, anomalies)
+        self.assertEqual([a["process_key"] for a in anomalies], ["evil::/x/evil"])
+
+    def test_baselined_processes_are_not_flagged(self):
+        anomalies = []
+        current = {"known::/x/known": self.proc("known", 5)}
+        W._flag_unbaselined(current, {"known::/x/known"}, anomalies)
+        self.assertEqual(anomalies, [])
+
+    def test_check_root_processes_flags_an_unbaselined_process_regardless_of_start_time(self):
+        current = {"evil::/x/evil": self.proc("evil", create_time=0)}
+        with mock.patch.object(W, "_gather_root_processes", return_value=(current, [])), \
+                mock.patch.object(W, "_load_baseline", return_value=({"known::/x/known"}, False)):
+            result = W.check_root_processes()
+        self.assertTrue(result["warning"])
+        self.assertEqual(result["anomalies"][0]["process_key"], "evil::/x/evil")
+
+
+class IsolationTests(unittest.TestCase):
+    def fake_proc(self, name="rogue", exe="/tmp/rogue", suspend_error=None):
+        proc = mock.Mock()
+        proc.name.return_value = name
+        proc.exe.return_value = exe
+        if suspend_error:
+            proc.suspend.side_effect = suspend_error
+        return proc
+
+    def run_isolate(self, pid, proc, flagged_key="rogue::/tmp/rogue", flagged_pid=4242, do_kill=True):
+        scan = {"anomalies": [{"pid": flagged_pid, "process_key": flagged_key}]}
+        with mock.patch.object(W, "check_root_processes", return_value=scan), \
+                mock.patch.object(W.psutil, "Process", return_value=proc), \
+                mock.patch.object(W, "_sandbox_binary", return_value="Binary isolated"):
+            return W.isolate_rogue_process(pid, do_kill)
+
+    def test_a_flagged_process_is_frozen_then_killed_through_the_process_object(self):
+        proc = self.fake_proc()
+        result = self.run_isolate(4242, proc)
+        self.assertEqual(result["status"], "success")
+        proc.suspend.assert_called_once()
+        proc.kill.assert_called_once()
+
+    def test_without_kill_the_process_is_only_frozen(self):
+        proc = self.fake_proc()
+        self.assertEqual(self.run_isolate(4242, proc, do_kill=False)["status"], "success")
+        proc.suspend.assert_called_once()
+        proc.kill.assert_not_called()
+
+    def test_pid_0_and_1_are_refused(self):
+        for pid in (0, 1, -5):
+            proc = self.fake_proc()
+            self.assertEqual(self.run_isolate(pid, proc)["status"], "error")
+            proc.suspend.assert_not_called()
+
+    def test_a_pid_that_is_not_flagged_is_refused(self):
+        proc = self.fake_proc()
+        result = self.run_isolate(999, proc)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("not a current anomaly", result["message"])
+        proc.suspend.assert_not_called()
+
+    def test_a_recycled_pid_is_refused_when_the_program_changed(self):
+        """The PID is flagged, but now belongs to a different program."""
+        proc = self.fake_proc(name="firefox", exe="/usr/lib/firefox/firefox")
+        result = self.run_isolate(4242, proc)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("no longer matches", result["message"])
+        proc.suspend.assert_not_called()
+        proc.kill.assert_not_called()
+
+    def test_a_pid_reused_after_verification_is_not_signalled(self):
+        """psutil raises NoSuchProcess when the PID now belongs to another process."""
+        proc = self.fake_proc(suspend_error=W.psutil.NoSuchProcess(4242))
+        result = self.run_isolate(4242, proc)
+        self.assertEqual(result["status"], "error")
+        proc.kill.assert_not_called()
+
+    def test_a_process_that_vanished_cannot_be_verified(self):
+        scan = {"anomalies": [{"pid": 4242, "process_key": "rogue::/tmp/rogue"}]}
+        with mock.patch.object(W, "check_root_processes", return_value=scan), \
+                mock.patch.object(W.psutil, "Process", side_effect=W.psutil.NoSuchProcess(4242)):
+            result = W.isolate_rogue_process(4242, True)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("Could not verify", result["message"])
+
+    def test_a_real_system_process_is_protected(self):
+        proc = self.fake_proc(name="sshd", exe="/usr/sbin/sshd")
+        result = self.run_isolate(4242, proc, flagged_key="sshd::/usr/sbin/sshd")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("critical system process", result["message"])
+        proc.suspend.assert_not_called()
+
+    def test_a_rogue_program_named_like_a_system_process_is_not_protected(self):
+        for exe in ("/tmp/sshd", "/home/mallory/sshd", "/dev/shm/x/sshd", ""):
+            proc = self.fake_proc(name="sshd", exe=exe)
+            result = self.run_isolate(4242, proc, flagged_key=f"sshd::{exe}")
+            self.assertEqual(result["status"], "success", exe)
+            proc.suspend.assert_called_once()
+
+    def test_protected_check_needs_both_name_and_system_path(self):
+        self.assertTrue(W._is_protected_process("systemd", "/usr/lib/systemd/systemd"))
+        self.assertFalse(W._is_protected_process("systemd", "/tmp/systemd"))
+        self.assertFalse(W._is_protected_process("nc", "/usr/bin/nc"))
+        self.assertFalse(W._is_protected_process("sshd", "/opt/sshd"))
+        self.assertFalse(W._is_protected_process("sshd", "/usr/sbinx/sshd"))  # prefix needs the slash
+
+    def test_an_unreadable_exe_path_does_not_make_a_process_protected(self):
+        proc = mock.Mock()
+        proc.name.return_value = "sshd"
+        proc.exe.side_effect = W.psutil.AccessDenied(1)
+        self.assertEqual(W._process_identity(proc), ("sshd", ""))
+        self.assertFalse(W._is_protected_process("sshd", ""))
 
 
 if __name__ == "__main__":

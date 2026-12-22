@@ -28,7 +28,6 @@ try:
 except ImportError:
     spwd = None
     
-import signal
 import shutil
 import logging
 
@@ -45,27 +44,40 @@ def _is_root():
     return os.geteuid() == 0
 
 
+UNSET_LOGINUID = 4294967295
+
+
+def _login_uid():
+    """The audit login uid of this process, or None when unreadable.
+
+    The kernel sets it once, when the user logs in, and an unprivileged process
+    cannot change it. pkexec and sudo pass it on unchanged, so unlike an
+    environment variable it cannot be forged by whoever started this run."""
+    try:
+        with open('/proc/self/loginuid') as handle:
+            return int(handle.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
 def get_real_user():
     """Returns the account database entry of the user who started this run.
 
     The home directory always comes from the account database, never from the
-    HOME environment variable. When running as root, the invoking user is taken
-    from PKEXEC_UID (set by pkexec) or SUDO_UID (set by sudo), and only when it
-    names a real, non-root account. Anything else falls back to the account
-    this process runs as."""
-    euid = os.geteuid()
+    HOME environment variable. When running as root, the invoking user is the
+    kernel's audit login uid (see _login_uid), and only when it names a real,
+    non-root account. PKEXEC_UID and SUDO_UID are deliberately not used: a
+    launcher that keeps the caller's environment would let that caller choose
+    the account root writes to. If no login uid is set (for example in a
+    container), root's own account is used."""
     if _is_root():
-        for variable in ('PKEXEC_UID', 'SUDO_UID'):
-            raw = os.environ.get(variable, '')
-            if not (raw.isascii() and raw.isdigit()):
-                continue
+        login = _login_uid()
+        if login not in (None, UNSET_LOGINUID, 0):
             try:
-                entry = pwd.getpwuid(int(raw))
+                return pwd.getpwuid(login)
             except (KeyError, OverflowError):
-                continue  # no such user: try the next source
-            if entry.pw_uid != 0:
-                return entry
-    return pwd.getpwuid(euid)
+                pass  # no such account: fall back to the account this process runs as
+    return pwd.getpwuid(os.geteuid())
 
 
 def get_real_user_home():
@@ -225,11 +237,13 @@ def _load_baseline(current_processes, anomalies):
     return set(baseline), is_new_baseline
 
 
-def _flag_late_starters(current_processes, baseline_set, system_boot_time, anomalies):
-    """Adds an anomaly for every process that is not in the baseline and started well after boot."""
+def _flag_unbaselined(current_processes, baseline_set, anomalies):
+    """Adds an anomaly for every root process that is not in the baseline.
+
+    There is no grace period after boot: a process that starts in the first
+    minutes is just as able to be malicious, and exempting it made it invisible."""
     for proc_key, proc_info in current_processes.items():
-        started_late = proc_info['create_time'] > (system_boot_time + 300)
-        if proc_key in baseline_set or not started_late:
+        if proc_key in baseline_set:
             continue
 
         display_cmd = proc_info['cmdline'] if len(proc_info['cmdline']) > 0 else proc_info['exe']
@@ -239,8 +253,6 @@ def _flag_late_starters(current_processes, baseline_set, system_boot_time, anoma
 
 
 def check_root_processes():
-    system_boot_time = psutil.boot_time()
-
     # 1. Gather all current root processes
     current_processes, anomalies = _gather_root_processes()
 
@@ -249,7 +261,7 @@ def check_root_processes():
 
     # 3. Compare with Final Baseline
     if not is_new_baseline and baseline_set:
-        _flag_late_starters(current_processes, baseline_set, system_boot_time, anomalies)
+        _flag_unbaselined(current_processes, baseline_set, anomalies)
 
     return {
         "count": len(current_processes),
@@ -384,62 +396,103 @@ def get_users_and_groups():
         "warning": len(anomalies) > 0
     }
 
+SANDBOX_DIR = '/opt/witness_sandbox'
+# A critical system process lives in one of these root-owned directories. The
+# process name alone is chosen by whoever runs the program, so it proves nothing.
+SYSTEM_EXE_PREFIXES = ('/usr/sbin/', '/usr/bin/', '/sbin/', '/bin/',
+                       '/usr/lib/systemd/', '/lib/systemd/', '/usr/libexec/',
+                       '/usr/lib/polkit-1/')
+
+
+class IsolationRefused(Exception):
+    """The quarantine request failed a safety check; nothing was signalled."""
+
+
+def _is_protected_process(name, exe):
+    """True for a critical system process: a protected name AND a system executable path."""
+    return name in CRITICAL_PROCESS_NAMES and exe.startswith(SYSTEM_EXE_PREFIXES)
+
+
+def _process_identity(proc):
+    """(name, exe) of a psutil.Process, with '' when the path is unreadable."""
+    try:
+        exe = proc.exe()
+    except psutil.AccessDenied:
+        exe = ''
+    return proc.name(), exe or ''
+
+
+def _verify_flagged_process(pid):
+    """Returns the psutil.Process for pid, bound to the anomaly that flagged it.
+
+    The process must be a current anomaly AND still have the name and executable
+    that were flagged, so a PID that was recycled to another program is refused.
+    The returned object keeps the process's start time: psutil refuses to signal
+    it if the PID is reused afterwards."""
+    anomalies = check_root_processes().get('anomalies', [])
+    flagged = next((a for a in anomalies if a.get('pid') == pid), None)
+    if flagged is None:
+        raise IsolationRefused(f"PID {pid} is not a current anomaly; refusing to isolate.")
+    try:
+        proc = psutil.Process(pid)
+        name, exe = _process_identity(proc)
+    except psutil.Error as e:
+        raise IsolationRefused(f"Could not verify PID {pid}: {str(e)}")
+    if f"{name}::{exe}" != flagged.get('process_key'):
+        raise IsolationRefused(f"PID {pid} no longer matches the flagged process; refusing to isolate.")
+    if _is_protected_process(name, exe):
+        raise IsolationRefused(f"Refusing to isolate critical system process {name} (PID {pid}).")
+    return proc
+
+
+def _sandbox_binary(pid):
+    """Copies the frozen process's executable into the sandbox. Returns an evidence note."""
+    exe_path = f'/proc/{pid}/exe'
+    if not os.path.exists(exe_path):
+        return "No executable file recoverable (in-memory only?)"
+    os.makedirs(SANDBOX_DIR, mode=0o700, exist_ok=True)
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    sandbox_file = os.path.join(SANDBOX_DIR, f'{timestamp}_PID_{pid}.bin')
+    shutil.copy2(exe_path, sandbox_file)
+    os.chmod(sandbox_file, 0o400)  # Read-only
+    return f"Binary isolated to {sandbox_file}"
+
+
 def isolate_rogue_process(pid, do_kill=False):
-    import shutil
     try:
         pid = int(pid)
 
         # Never signal PID 0/1 (kernel / init).
         if pid <= 1:
-            return {"status": "error", "message": f"Refusing to isolate protected PID {pid}."}
+            raise IsolationRefused(f"Refusing to isolate protected PID {pid}.")
 
-        # Only isolate a PID that is currently flagged as an anomaly.
-        scan = check_root_processes()
-        if not any(a.get('pid') == pid for a in scan.get('anomalies', [])):
-            logging.error(f"QUARANTINE REFUSED: PID {pid} is not a current anomaly.")
-            return {"status": "error", "message": f"PID {pid} is not a current anomaly; refusing to isolate."}
+        proc = _verify_flagged_process(pid)
 
-        # Refuse to signal critical system processes.
-        try:
-            proc_name = psutil.Process(pid).name()
-        except Exception as e:
-            return {"status": "error", "message": f"Could not verify PID {pid}: {str(e)}"}
-        if proc_name in CRITICAL_PROCESS_NAMES:
-            logging.error(f"QUARANTINE REFUSED: PID {pid} ({proc_name}) is a critical system process.")
-            return {"status": "error", "message": f"Refusing to isolate critical system process {proc_name} (PID {pid})."}
-
-        # Pause process instantly
-        os.kill(pid, signal.SIGSTOP)
-        
-        # Sandbox the executable
-        sandbox_dir = '/opt/witness_sandbox'
-        os.makedirs(sandbox_dir, exist_ok=True)
-        
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        exe_path = f'/proc/{pid}/exe'
-        sandbox_file = os.path.join(sandbox_dir, f'{timestamp}_PID_{pid}.bin')
-        
-        if os.path.exists(exe_path):
-            shutil.copy2(exe_path, sandbox_file)
-            os.chmod(sandbox_file, 0o400) # Read-only
-            evidence_msg = f"Binary isolated to {sandbox_file}"
-        else:
-            evidence_msg = "No executable file recoverable (in-memory only?)"
-            
-        # Destroy if requested
+        # Signals go through the verified process object, which refuses a recycled PID.
+        proc.suspend()
+        evidence_msg = _sandbox_binary(pid)
         if do_kill:
-            os.kill(pid, signal.SIGKILL)
+            proc.kill()
             evidence_msg += " and process SIGKILL terminated."
-            
-        logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")    
+
+        logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")
         return {"status": "success", "message": f"PID {pid} frozen. {evidence_msg}"}
+    except IsolationRefused as refusal:
+        # A refusal is an expected, handled outcome, not a failure, so it is a
+        # warning without a traceback.
+        logging.warning(f"QUARANTINE REFUSED: {refusal}")
+        return {"status": "error", "message": str(refusal)}
     except Exception as e:
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
         return {"status": "error", "message": f"Failed to isolate PID {pid}: {str(e)}"}
 
-def _open_private_subdir(name, parent_fd, user):
+def _open_private_subdir(name, parent_fd, user, owned_by_witness=False):
     """Opens (creating mode 0700 if needed) a real directory under parent_fd without
-    following symlinks, and checks that the invoking user or root owns it."""
+    following symlinks, and checks that the invoking user or root owns it.
+
+    A directory anyone can write to is refused. When the directory is Witness's own
+    (owned_by_witness), a group-writable one is tightened to 0700 instead, because
+    a member of the user's group could otherwise delete or swap the snapshots."""
     try:
         os.mkdir(name, 0o700, dir_fd=parent_fd)
         if _is_root():
@@ -447,9 +500,15 @@ def _open_private_subdir(name, parent_fd, user):
     except FileExistsError:
         pass
     fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
-    if os.fstat(fd).st_uid not in (0, user.pw_uid):
+    info = os.fstat(fd)
+    if info.st_uid not in (0, user.pw_uid):
         os.close(fd)
         raise PermissionError(f"{name} is not owned by the invoking user")
+    if owned_by_witness and info.st_mode & 0o077:
+        os.fchmod(fd, 0o700)
+    elif info.st_mode & 0o002:
+        os.close(fd)
+        raise PermissionError(f"{name} is writable by everyone")
     return fd
 
 
@@ -465,7 +524,7 @@ def save_snapshot(data):
     try:
         config_fd = _open_private_subdir('.config', home_fd, user)
         opened.append(config_fd)
-        snap_fd = _open_private_subdir('witness_snapshots', config_fd, user)
+        snap_fd = _open_private_subdir('witness_snapshots', config_fd, user, owned_by_witness=True)
         opened.append(snap_fd)
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         name = f'snapshot_{timestamp}.json'
