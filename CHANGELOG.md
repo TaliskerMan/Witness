@@ -48,6 +48,24 @@ Behaviour changes are marked **(behaviour change)**.
 - **A resolved finding that returns is marked `recurred`** (finding 13), not new.
 - **The scan interval is clamped to 1 hour to 1 year** (finding 14), so a stored
   0 cannot make a scan due on every launch.
+- **Follow-up to the 2026-12-22 re-scan (5 more findings):**
+  - **The invoking user is no longer taken from the environment.** Root now uses the
+    kernel's audit login uid (`/proc/self/loginuid`) and ignores `PKEXEC_UID` and
+    `SUDO_UID`, so a launcher that keeps the caller's environment cannot choose whose
+    home gets the snapshot. With no login uid (for example a container), snapshots go
+    to root's own account.
+  - **A group-writable `witness_snapshots` folder is tightened to 0700**, and a
+    world-writable `~/.config` is refused, so another user cannot delete or swap
+    snapshots.
+  - **Quarantine cannot hit a recycled PID.** Signals go through the verified
+    `psutil.Process` object (which refuses a reused PID), and the process must still
+    have the name and executable that were flagged.
+  - **A critical system process is recognised by name AND system path**
+    (`/usr/sbin`, `/usr/lib/systemd`, ...), not by name alone, so a rogue program
+    renamed `sshd` can be quarantined. **(behaviour change)**
+  - **The 300-second boot grace period is gone**: a root process missing from the
+    baseline is flagged whenever it started. **(behaviour change)** This may flag
+    legitimate services that start late after an update, until they are accepted.
 - Finding 9 (SIGKILL of any process) was already fixed by the merged remediation
   in PR #1; it closes on the next Hunter scan.
 - **sysctl fixes no longer erase each other:** each sysctl remediation now writes
