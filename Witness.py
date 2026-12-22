@@ -478,7 +478,9 @@ def isolate_rogue_process(pid, do_kill=False):
         logging.critical(f"QUARANTINE EXECUTED: PID {pid} frozen. {evidence_msg}")
         return {"status": "success", "message": f"PID {pid} frozen. {evidence_msg}"}
     except IsolationRefused as refusal:
-        logging.error(f"QUARANTINE REFUSED: {refusal}")
+        # A refusal is an expected, handled outcome, not a failure, so it is a
+        # warning without a traceback.
+        logging.warning(f"QUARANTINE REFUSED: {refusal}")
         return {"status": "error", "message": str(refusal)}
     except Exception as e:
         logging.exception(f"QUARANTINE FAILED on PID {pid}: {str(e)}")
