@@ -256,5 +256,47 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(json.loads(Path(first).read_text()), {"n": 1})
 
 
+class AccountAnomalyTests(unittest.TestCase):
+    @staticmethod
+    def entry(name, uid=1000, shell="/bin/bash"):
+        return SimpleNamespace(pw_name=name, pw_uid=uid, pw_gid=uid, pw_shell=shell)
+
+    def kinds(self, p, shadow_password="x"):
+        fake_spwd = SimpleNamespace(getspnam=lambda name: SimpleNamespace(sp_pwdp=shadow_password))
+        with mock.patch.object(W, "spwd", fake_spwd):
+            return [a["cmdline"] for a in W._anomalies_for_account(p)]
+
+    def test_root_itself_is_not_flagged(self):
+        self.assertEqual(self.kinds(self.entry("root", 0, "/bin/bash")), [])
+
+    def test_second_uid_zero_account_is_flagged(self):
+        # UID 0 is below 1000, so a login shell is flagged as well (same as before the refactor)
+        self.assertEqual(self.kinds(self.entry("toor", 0)), ["UID 0", "Interactive Shell"])
+        self.assertEqual(self.kinds(self.entry("toor", 0, "/usr/sbin/nologin")), ["UID 0"])
+
+    def test_empty_password_is_flagged(self):
+        self.assertEqual(self.kinds(self.entry("alice"), shadow_password=""), ["Empty Password"])
+
+    def test_missing_shadow_entry_is_not_flagged(self):
+        def raise_key_error(name):
+            raise KeyError(name)
+        with mock.patch.object(W, "spwd", SimpleNamespace(getspnam=raise_key_error)):
+            self.assertEqual(W._anomalies_for_account(self.entry("alice")), [])
+
+    def test_no_shadow_module_means_no_password_check(self):
+        with mock.patch.object(W, "spwd", None):
+            self.assertEqual(W._anomalies_for_account(self.entry("alice")), [])
+
+    def test_system_account_with_login_shell_is_flagged(self):
+        self.assertEqual(self.kinds(self.entry("daemon2", 5, "/bin/bash")), ["Interactive Shell"])
+
+    def test_system_accounts_with_safe_shells_are_not_flagged(self):
+        for shell in ("/usr/sbin/nologin", "/bin/false", "/bin/sync"):
+            self.assertEqual(self.kinds(self.entry("svc", 5, shell)), [], shell)
+
+    def test_normal_user_with_login_shell_is_not_flagged(self):
+        self.assertEqual(self.kinds(self.entry("alice", 1000, "/bin/bash")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

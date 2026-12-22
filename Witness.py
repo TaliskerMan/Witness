@@ -302,62 +302,82 @@ def scan_auth_log(log_path='/var/log/auth.log'):
         result["warning"] = True
     return result
 
+def _account_anomaly(p, kind, details, marker):
+    return {
+        "type": kind,
+        "process": f"User: {p.pw_name}",
+        "process_key": f"user::{p.pw_name}",
+        "details": details,
+        "cmdline": marker
+    }
+
+
+def _has_no_password(name):
+    """True when the shadow entry for name has an empty password (needs root)."""
+    if not spwd:
+        return False
+    try:
+        return spwd.getspnam(name).sp_pwdp == ''
+    except KeyError:
+        return False
+
+
+def _has_risky_system_shell(p):
+    """True for a system account (UID < 1000, not root) with an interactive login shell."""
+    if p.pw_uid >= 1000 or p.pw_name == 'root':
+        return False
+    return not any(word in p.pw_shell for word in ('nologin', 'false', 'sync'))
+
+
+def _anomalies_for_account(p):
+    """Every anomaly found for one account entry."""
+    found = []
+    # Check for rogue UID 0
+    if p.pw_uid == 0 and p.pw_name != 'root':
+        found.append(_account_anomaly(
+            p, "Critical Security Anomaly",
+            f"User {p.pw_name} has UID 0 (Root Equivalency)!", "UID 0"))
+    # Check for empty passwords if running as root
+    if _has_no_password(p.pw_name):
+        found.append(_account_anomaly(
+            p, "Critical Security Anomaly",
+            f"User {p.pw_name} has NO PASSWORD set!", "Empty Password"))
+    # Interactive shells for system users (often risky)
+    if _has_risky_system_shell(p):
+        found.append(_account_anomaly(
+            p, "System Account Anomaly",
+            f"System account {p.pw_name} has an active login shell: {p.pw_shell}",
+            "Interactive Shell"))
+    return found
+
+
+def _drop_accepted(anomalies):
+    """Honour "Accept Risk": an anomaly the operator allowed through the root-owned
+    allowlist stays suppressed, so accepting it is not a no-op."""
+    allowed = set(_read_trusted_list(ALLOWLIST_FILE))
+    kept = []
+    for item in anomalies:
+        if item["process_key"] in allowed:
+            logging.warning(f"ACCOUNT ANOMALY ACCEPTED BY OPERATOR: {item['process_key']}")
+        else:
+            kept.append(item)
+    return kept
+
+
 def get_users_and_groups():
     users = []
     anomalies = []
-    
+
     for p in pwd.getpwall():
-        user_info = {
+        users.append({
             "name": p.pw_name,
             "uid": p.pw_uid,
             "gid": p.pw_gid,
             "shell": p.pw_shell
-        }
-        users.append(user_info)
-        
-        # Check for rogue UID 0
-        if p.pw_uid == 0 and p.pw_name != 'root':
-            anomalies.append({
-                "type": "Critical Security Anomaly",
-                "process": f"User: {p.pw_name}",
-                "process_key": f"user::{p.pw_name}",
-                "details": f"User {p.pw_name} has UID 0 (Root Equivalency)!",
-                "cmdline": "UID 0"
-            })
-            
-        # Check for empty passwords if running as root
-        if spwd:
-            try:
-                shadow = spwd.getspnam(p.pw_name)
-                if shadow.sp_pwdp == '':
-                    anomalies.append({
-                        "type": "Critical Security Anomaly",
-                        "process": f"User: {p.pw_name}",
-                        "process_key": f"user::{p.pw_name}",
-                        "details": f"User {p.pw_name} has NO PASSWORD set!",
-                        "cmdline": "Empty Password"
-                    })
-            except KeyError:
-                pass
-                
-        # Interactive shells for system users (often risky)
-        if p.pw_uid < 1000 and p.pw_name != 'root' and 'nologin' not in p.pw_shell and 'false' not in p.pw_shell and 'sync' not in p.pw_shell:
-             anomalies.append({
-                "type": "System Account Anomaly",
-                "process": f"User: {p.pw_name}",
-                "process_key": f"user::{p.pw_name}",
-                "details": f"System account {p.pw_name} has an active login shell: {p.pw_shell}",
-                "cmdline": "Interactive Shell"
-            })
+        })
+        anomalies.extend(_anomalies_for_account(p))
 
-    # Honour "Accept Risk": an account anomaly the operator allowed through the
-    # root-owned allowlist stays suppressed, so accepting it is not a no-op.
-    allowed = set(_read_trusted_list(ALLOWLIST_FILE))
-    for item in anomalies:
-        if item["process_key"] in allowed:
-            logging.warning(f"ACCOUNT ANOMALY ACCEPTED BY OPERATOR: {item['process_key']}")
-    anomalies = [item for item in anomalies if item["process_key"] not in allowed]
-
+    anomalies = _drop_accepted(anomalies)
     return {
         "count": len(users),
         "anomalies": anomalies,
